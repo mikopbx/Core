@@ -25,6 +25,44 @@ def _list_rules(api_client) -> list:
     return [rule for rule in items if rule.get('id')]
 
 
+def _protection_state(api_client) -> dict:
+    """Firewall and fail2ban switches of the PBX, as GET firewall reports them."""
+    response = api_client.get('firewall', params={'limit': 1, 'offset': 0})
+    assert_api_success(response, "Failed to read the firewall state")
+    data = response.get('data', {})
+    return {
+        'firewall': str(data.get('firewallEnabled', '')),
+        'fail2ban': str(data.get('fail2banEnabled', '')),
+    }
+
+
+@pytest.fixture(scope='module')
+def restore_protection_state(api_client):
+    """firewall:enable / firewall:disable switch the firewall and fail2ban of the whole PBX.
+    Put both back as they were before the tests: a run against a shared stand left it
+    without firewall and fail2ban, open to SIP brute force, until someone noticed.
+    Both actions set the two switches together and the API has no other way to set them,
+    so a stand where they differ is not touched at all: the tests are skipped.
+    Teardown fails loudly when the state read back differs."""
+    original = _protection_state(api_client)
+    if original['firewall'] != original['fail2ban']:
+        pytest.skip(
+            f"Firewall and fail2ban switches differ ({original}); firewall:enable/disable "
+            "would set both and could not put this state back"
+        )
+    yield original
+
+    action = 'firewall:enable' if original['firewall'] == '1' else 'firewall:disable'
+    response = api_client.post(action, {})
+    assert_api_success(response, f"Failed to restore the firewall state with {action}")
+    restored = _protection_state(api_client)
+    assert restored == original, (
+        f"Firewall/fail2ban state not restored: was {original}, now {restored}. "
+        "Fix it on the PBX by hand (Firewall / Fail2Ban settings)."
+    )
+    print(f"✓ Firewall/fail2ban state restored: {restored}")
+
+
 @pytest.fixture(scope='session', autouse=True)
 def keep_stand_reachable(api_client):
     """#1272: on a stand without rules the firewall accepts everything; the first
@@ -308,6 +346,7 @@ class TestFirewall:
                 print(f"⚠ Unexpected error: {str(e)[:50]}")
 
     @pytest.mark.dangerous_network
+    @pytest.mark.usefixtures('restore_protection_state')
     def test_11_enable_firewall(self, api_client):
         """Test POST /firewall:enable - Enable firewall
 
@@ -329,10 +368,11 @@ class TestFirewall:
                 raise
 
     @pytest.mark.dangerous_network
+    @pytest.mark.usefixtures('restore_protection_state')
     def test_12_disable_firewall(self, api_client):
         """Test POST /firewall:disable - Disable firewall
 
-        WARNING: This test disables firewall (should restore connectivity)
+        Disables the firewall and fail2ban; restore_protection_state puts them back after the module.
         """
         try:
             response = api_client.post('firewall:disable', {})
