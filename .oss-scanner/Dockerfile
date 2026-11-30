@@ -40,7 +40,7 @@ WORKDIR /src
 # The shipped image carries a production vendor/ with no dev dependencies, and T2/Linux has no package manager,
 # so fetch composer here while the network is still available. ext-zip is present, which is what composer needs
 # to unpack dists (the image has neither unzip nor git).
-RUN curl -fsSL https://getcomposer.org/download/latest-stable/composer.phar -o /usr/local/bin/composer \
+RUN curl --compressed -fsSL https://getcomposer.org/download/latest-stable/composer.phar -o /usr/local/bin/composer \
     && chmod +x /usr/local/bin/composer \
     && composer --version
 #
