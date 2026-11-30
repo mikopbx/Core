@@ -48,6 +48,16 @@ COLOR_RED="$(/bin/busybox printf '\033[31;1m')"
 COLOR_YELLOW="$(/bin/busybox printf '\033[33;1m')"
 COLOR_RESET="$(/bin/busybox printf '\033[0m')"
 
+# Only /bin/busybox applets here: every boot message passes through this script,
+# also while /offload holds a damaged rootfs. /usr points into /offload, and
+# /bin/sed, /bin/grep and friends load their libraries through /usr/lib64 first,
+# so a truncated library there breaks them. busybox sed does not understand
+# "\x1b", so the pattern carries the real ESC byte.
+ESC="$(/bin/busybox printf '\033')"
+strip_colors() {
+    /bin/busybox sed "s/${ESC}\[[0-9;]*m//g"
+}
+
 # Parse command line options
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -140,7 +150,7 @@ output_serial() {
     local newline="$2"
 
     # Strip ANSI color codes for serial output
-    local clean_msg=$(echo "$msg" | sed 's/\x1b\[[0-9;]*m//g')
+    local clean_msg=$(echo "$msg" | strip_colors)
 
     SERIAL_PORTS=$(get_serial_ports)
     if [ -z "$SERIAL_PORTS" ]; then
@@ -177,7 +187,7 @@ log_syslog() {
     local ident="$3"
     
     # Remove ANSI color codes for syslog
-    clean_msg=$(echo "$msg" | sed 's/\x1b\[[0-9;]*m//g')
+    clean_msg=$(echo "$msg" | strip_colors)
     
     if [ -n "$(/bin/busybox which logger 2>/dev/null)" ]; then
         /bin/busybox logger -t "$ident" -p "daemon.$level" "$clean_msg"
@@ -218,7 +228,7 @@ format_message() {
 # Main execution
 if [ -z "$MESSAGE" ] && [ "$MESSAGE_TYPE" != "done" ] && [ "$MESSAGE_TYPE" != "fail" ] && [ "$MESSAGE_TYPE" != "skip" ]; then
     # If no message and not a result type, read from stdin
-    MESSAGE=$(cat)
+    MESSAGE=$(/bin/busybox cat)
 fi
 
 # Format the message

@@ -29,6 +29,12 @@ export PATH
 liveCDDisk=""
 liveCDPartition=""
 
+# Partitions whose rootfs failed the integrity probe, space-separated
+CORRUPTED_DISKS=""
+
+# Seconds a single probe may run; the first start of php from a CD can be slow
+PROBE_TIMEOUT=15
+
 # Import shell functions
 . /sbin/shell_functions.sh
 
@@ -38,27 +44,103 @@ createBootConfFiles() {
   usrDir='/offload/rootfs/usr'
 }
 
+# probeRootfsCommand: run a command whose code or libraries come from the mounted
+# rootfs, with all output discarded. The subshell takes the shell's own
+# "Bus error"/"Segmentation fault" report of a crashed probe off the console;
+# the explicit exit keeps bash from exec'ing the last command in place of it.
+# Returns: 0 it ran, 1 it failed (loader error, crash, error exit), 2 timed out
+probeRootfsCommand() {
+  ( exec >/dev/null 2>&1; /bin/busybox timeout -s KILL "$PROBE_TIMEOUT" "$@"; exit $? )
+  case "$?" in
+    0) return 0 ;;
+    # busybox timeout exits 128 + SIGKILL when it had to kill the command
+    137) return 2 ;;
+    *) return 1 ;;
+  esac
+}
+
+# checkRootfsIntegrity: tell whether the rootfs mounted on /offload can run the boot.
+# /usr points into /offload, and ld.so.cache of the initramfs lists /usr/lib64
+# (/usr/lib on ARM64) for libraries the initramfs also carries in /lib64. The
+# loader falls back to /lib64 only when the /usr copy is missing; a truncated copy
+# makes it fail ("file too short") or crash (SIGBUS), so after mounting such a
+# partition lsblk, sed, grep, bash and php no longer start. The md5 check of
+# version.buildtime does not notice it.
+# The probe starts the binaries the rest of the boot needs instead of checking a
+# list of files: it catches empty, truncated and overwritten files and does not
+# depend on the architecture's library directory.
+# A probe that only timed out (slow media) does not reject the partition.
+# Sets: CHECK_MESSAGE (reason on failure, warnings otherwise)
+# Returns: 0 the rootfs is usable, 1 it is corrupted
+checkRootfsIntegrity() {
+  CHECK_MESSAGE=""
+  local php='/usr/bin/php' slow='' bin out rc
+
+  # A file that is empty or no ELF at all is not a loader error: exec() returns
+  # ENOEXEC, the shell runs it as a script and an empty "script" exits with 0.
+  # NUL bytes are dropped before the comparison: bash warns about them on the console.
+  if [ ! -s "$php" ] || [ "$(/bin/busybox head -c 4 "$php" 2>/dev/null | /bin/busybox tr -d '\000')" != "$(/bin/busybox printf '\177ELF')" ]; then
+    CHECK_MESSAGE="${php} is missing or damaged"
+    return 1
+  fi
+  # The output is compared as well, a damaged binary may still exit with 0
+  out=$(exec 2>/dev/null; /bin/busybox timeout -s KILL "$PROBE_TIMEOUT" "$php" -n -r 'echo "ok";'; exit $?)
+  rc=$?
+  if [ "$rc" = "137" ]; then
+    slow="${php}"
+  elif [ "$rc" != "0" ] || [ "$out" != "ok" ]; then
+    CHECK_MESSAGE="${php} fails to start (exit code ${rc}), the binary or its libraries in /usr are damaged"
+    return 1
+  fi
+
+  # Initramfs binaries that run after /offload is mounted and load their
+  # libraries from /usr first (libcap, libacl, pcre2, readline)
+  for bin in /bin/lsblk /bin/sed /bin/grep /bin/bash; do
+    [ -x "$bin" ] || continue
+    probeRootfsCommand "$bin" --version
+    case "$?" in
+      1)
+        CHECK_MESSAGE="${bin} fails to load its libraries from /usr, libraries are damaged"
+        return 1
+        ;;
+      2) slow="${slow} ${bin}" ;;
+    esac
+  done
+
+  if [ -n "$slow" ]; then
+    CHECK_MESSAGE="RootFS probe timed out after ${PROBE_TIMEOUT}s for:${slow# }, integrity not confirmed"
+  fi
+  return 0
+}
+
 # Function to check the existence and integrity of the offload disk
+# Sets: CHECK_RESULT 0 ok, 1 no version file, 2 other build, 3 corrupted rootfs;
+#       CHECK_MESSAGE the reason. Nothing is printed here: the caller reports it
+#       after unmounting, since a damaged rootfs may break the tools pbx-message uses.
 checkOffloadDisk() {
   CHECK_RESULT=0  # Initialize the result variable
+  CHECK_MESSAGE=""
 
   # Define the path to the version file
   pathToFile="/offload/version.buildtime"
 
   # Check if the file exists
   if [ ! -f "${pathToFile}" ]; then
-     # If it doesn't exist, set the result variable to 1 and print an error message
-    echo_info "  - File ${pathToFile} not found"
     CHECK_RESULT=1
-  else
-    # If it exists, calculate its MD5 hash and compare it with the stored MD5 hash
-    md5OffloadBI=$(/bin/busybox md5sum $pathToFile 2>/dev/null | /bin/busybox cut -d ' ' -f 1 2>/dev/null)
+    CHECK_MESSAGE="File ${pathToFile} not found"
+    return
+  fi
 
-    # If the hashes don't match, set the result variable to 2 and print an error message
-    if [ ! "${md5OffloadBI}" = "${MD5_BUILD_INFO}" ]; then
-      CHECK_RESULT=2
-      echo_info "  - Hash file ${pathToFile} verification failed"
-    fi
+  # If it exists, calculate its MD5 hash and compare it with the stored MD5 hash
+  md5OffloadBI=$(/bin/busybox md5sum $pathToFile 2>/dev/null | /bin/busybox cut -d ' ' -f 1 2>/dev/null)
+  if [ ! "${md5OffloadBI}" = "${MD5_BUILD_INFO}" ]; then
+    CHECK_RESULT=2
+    CHECK_MESSAGE="Hash file ${pathToFile} verification failed"
+    return
+  fi
+
+  if ! checkRootfsIntegrity; then
+    CHECK_RESULT=3
   fi
 }
 
@@ -86,8 +168,10 @@ checkOffloadDisk() {
 #    No explicit return value. However, it may affect the global MOUNT_RESULT variable.
 #
 mountoffload() {
-  # Disk variable which takes the first argument of the function
-  disk="$1"
+  # The partition to mount. Local: the search loops iterate over $disk (the whole
+  # disk name) and pass it to mountConfRecover after this call, which skips the
+  # boot media by that name; a global here replaced it with the partition path.
+  local disk="$1"
 
   # Get the UUID of the disk
   uuid=$(/sbin/blkid -ofull "$disk" | /bin/busybox sed -r 's/[[:alnum:]]+=/\n&/g' | /bin/busybox grep "^UUID" | /bin/busybox cut -d '"' -f 2 | /bin/busybox head -n 1)
@@ -97,6 +181,15 @@ mountoffload() {
 
   # Unmount the /offload directory forcefully if it's already mounted
   umount -f /offload 2>/dev/null
+
+  # The USB search probes the same partitions again: do not mount a rejected one twice
+  case " ${CORRUPTED_DISKS} " in
+    *" ${disk} "*)
+      echo_info "  - Skip ${disk}, its RootFS is corrupted"
+      MOUNT_RESULT=3
+      return
+      ;;
+  esac
 
   # Check the size of the disk.
   size_bytes="$(/bin/lsblk "$disk" -P -b -o SIZE | cut -f 2 -d '"')"
@@ -116,11 +209,21 @@ mountoffload() {
   # Check if the disk is properly mounted
   checkOffloadDisk
 
-  # If the disk isn't properly mounted, unmount it and update MOUNT_RESULT with CHECK_RESULT
+  # If the disk isn't properly mounted, unmount it and update MOUNT_RESULT with CHECK_RESULT.
+  # Report only after unmounting: a damaged rootfs on /offload breaks binaries
+  # that load libraries through /usr.
   if [ ! "${CHECK_RESULT}" = "0" ]; then
     umount -f /offload 2>/dev/null
     MOUNT_RESULT="${CHECK_RESULT}"
+    if [ "${CHECK_RESULT}" = "3" ]; then
+      echo_error "RootFS on ${disk} is corrupted: ${CHECK_MESSAGE}"
+      CORRUPTED_DISKS="${CORRUPTED_DISKS} ${disk}"
+    else
+      echo_info "  - ${CHECK_MESSAGE}"
+    fi
     sleep 1
+  elif [ -n "${CHECK_MESSAGE}" ]; then
+    echo_info "  - WARNING: ${CHECK_MESSAGE}"
   fi
 
   # Create configuration files for boot
@@ -248,7 +351,8 @@ for disk in $disks; do
   echo_info "  - Mount result: $MOUNT_RESULT"
 
   # Check for the presence of a "livecd" flag file in the root of the offload disk.
-  if [ -f /offload/livecd ]; then
+  # A rejected partition is already unmounted; MOUNT_RESULT guards against a failed umount.
+  if [ "$MOUNT_RESULT" = "0" ] && [ -f /offload/livecd ]; then
     echo_info "Found LiveCD image!"
     echo
     echo "  Press any key within 30 seconds to boot from LiveCD..."
@@ -297,7 +401,7 @@ for disk in $disks; do
   echo_info "  - Mount result: $MOUNT_RESULT"
 
    # Check for the presence of a "rootfs" directory in the root of the offload disk
-  if [ -d /offload/rootfs ]; then
+  if [ "$MOUNT_RESULT" = "0" ] && [ -d /offload/rootfs ]; then
     echo_info "RootFS found on $diskPath!"
     exit 0
   fi
@@ -338,7 +442,7 @@ for disk in $disks; do
   echo_info "  - Mount result: $MOUNT_RESULT"
 
   # Check if a directory named "rootfs" exists in the root of the offload disk
-  if [ -d /offload/rootfs ]; then
+  if [ "$MOUNT_RESULT" = "0" ] && [ -d /offload/rootfs ]; then
     echo_info "RootFS found on $diskPath!"
     exit 0
   fi
@@ -384,7 +488,7 @@ for disk in $disks; do
   echo_info "  - Mount result: $MOUNT_RESULT"
 
   # Check if a file named "livecd" exists in the root of the offload disk
-  if [ -f /offload/livecd ]; then
+  if [ "$MOUNT_RESULT" = "0" ] && [ -f /offload/livecd ]; then
     echo_info "Found LiveUSB image..."
     mountConfRecover "$disk"
     exit 0
@@ -416,22 +520,30 @@ for disk in $disks; do
   echo_info "  - Mount result: $MOUNT_RESULT"
 
   # Check if a directory named "rootfs" exists in the root of the offload disk
-  if [ -d /offload/rootfs ]; then
+  if [ "$MOUNT_RESULT" = "0" ] && [ -d /offload/rootfs ]; then
     echo_info "RootFS found on $diskPath!"
     exit 0
   fi
+  umount -f /offload >/dev/null 2>&1
   echo_info "RootFS not found on $diskPath"
 done
 
 # Default action - boot from LiveCD if it was found
 if [ -n "$liveCDPartition" ]; then
     mountoffload "$liveCDPartition"
-    createBootConfFiles
-    mountConfRecover "$liveCDDisk"
-    exit 0
+    if [ "$MOUNT_RESULT" = "0" ]; then
+      createBootConfFiles
+      mountConfRecover "$liveCDDisk"
+      exit 0
+    fi
+    umount -f /offload >/dev/null 2>&1
+    echo_error "Failed to mount LiveCD $liveCDPartition again, mount result: $MOUNT_RESULT"
 fi
 
 # Log message indicating failure to find the /offload partition
+if [ -n "$CORRUPTED_DISKS" ]; then
+  echo_error "RootFS is corrupted on:${CORRUPTED_DISKS}. Write the boot image to the media again."
+fi
 echo_error "The system was unable to find the /offload partition!"
 echo
 echo_info "Boot diagnostics are printed below. Please send them to the"

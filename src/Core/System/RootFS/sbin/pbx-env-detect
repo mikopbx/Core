@@ -92,8 +92,9 @@ detect_container() {
 
     # Fallback: check init process environment for LXC
     # Needed when shell doesn't inherit the container env var (e.g., via shell_exec from PHP)
+    # busybox grep has no -z, so the NUL-separated entries are split with tr first.
     if [ -r "/proc/1/environ" ]; then
-        if grep -qz "container=lxc" /proc/1/environ 2>/dev/null; then
+        if /bin/busybox tr '\0' '\n' < /proc/1/environ 2>/dev/null | /bin/busybox grep -q "container=lxc"; then
             echo "lxc"
             return
         fi
@@ -302,7 +303,7 @@ serial_candidates() {
         case "$serialInfo" in
             *unknown*) continue ;;
         esac
-        uart=$(echo "$serialInfo" | sed -n 's/.*UART: *\([^,]*\).*/\1/p')
+        uart=$(echo "$serialInfo" | /bin/busybox sed -n 's/.*UART: *\([^,]*\).*/\1/p')
         echo "$DEV ${uart:-8250}"
     done
 
@@ -335,8 +336,8 @@ serial_port_status() {
     esac
 
     # /proc/tty/driver/<drv>: "0: uart:16550A port:000003F8 irq:4 tx:123 rx:0 RTS|CTS|DTR|DSR|CD"
-    line=$(grep "^${idx}:" "$SERIAL_PROC_DIR/$drv" 2>/dev/null)
-    tx=$(echo "$line" | sed -n 's/.* tx:\([0-9]*\).*/\1/p')
+    line=$(/bin/busybox grep "^${idx}:" "$SERIAL_PROC_DIR/$drv" 2>/dev/null)
+    tx=$(echo "$line" | /bin/busybox sed -n 's/.* tx:\([0-9]*\).*/\1/p')
     sig="${line##* }"
     case "$sig" in
         *[!A-Z\|]*|'') sig="" ;;
@@ -365,7 +366,7 @@ serial_port_status() {
     reason="-"
     if [ -e "$SERIAL_DISABLED_DIR/$name" ]; then
         state="disabled"
-        reason=$(sed -n 's/^reason=//p' "$SERIAL_DISABLED_DIR/$name" 2>/dev/null)
+        reason=$(/bin/busybox sed -n 's/^reason=//p' "$SERIAL_DISABLED_DIR/$name" 2>/dev/null)
         reason="${reason:-unknown}, until reboot"
     elif [ "$crtscts" = "1" ] && ! serial_has_signal "$sig" CTS; then
         state="blocked"
