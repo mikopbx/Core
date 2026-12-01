@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace MikoPBX\Common\Library;
 
 /**
- * Identity rules for call queues, IVR menus and conference rooms.
+ * Identity rules for call queues, IVR menus, conference rooms and routing rules.
  *
  * Their uniqid and extension number are written verbatim into queues.conf and
  * extensions.conf (section names, exten lines, Queue() arguments), so a value
@@ -27,6 +27,14 @@ final class DialplanEntityIdentity
 
     /** Extension numbers accepted for a new record or a changed number (OpenAPI `pattern` of `extension`). */
     public const string EXTENSION_SCHEMA_PATTERN = '^[0-9]{2,8}$';
+
+    /**
+     * DID or Asterisk pattern of an incoming route (OpenAPI `pattern` of `number`): up to 50 digits,
+     * letters (a provider login as a literal), `*#+.!-` and character classes such as [1-9], or
+     * empty for the default route. A class is closed and holds digits, letters, `*#+._` and `-`:
+     * Asterisk does not load an exten with an unclosed bracket.
+     */
+    public const string INCOMING_ROUTE_NUMBER_PATTERN = '^(?=.{0,50}$)(?:[_0-9A-Za-z*#+.!-]|\[[0-9A-Za-z*#+._-]+\])*$';
 
     /** Stored routing destinations (extension numbers, system targets such as hangup or voicemail). */
     private const string STORED_DESTINATION_PATTERN = '/^[A-Za-z0-9*#+_.-]{1,64}$/D';
@@ -85,6 +93,27 @@ final class DialplanEntityIdentity
     {
         return (is_string($digits) || is_int($digits))
             && preg_match(self::STORED_DIGITS_PATTERN, (string)$digits) === 1;
+    }
+
+    /**
+     * Checks a stored incoming route number before it is written into Asterisk configs.
+     *
+     * Rows saved by the admin cabinet before the REST API may keep spaces around the number;
+     * they were always generated trimmed.
+     *
+     * @return string|null The trimmed number, or null when it is not a DID or a pattern.
+     */
+    public static function configSafeRouteNumber(mixed $number): ?string
+    {
+        // No number is the default route
+        $number = $number ?? '';
+        if (!is_string($number)) {
+            return null;
+        }
+
+        $number = trim($number);
+
+        return preg_match('/' . self::INCOMING_ROUTE_NUMBER_PATTERN . '/D', $number) === 1 ? $number : null;
     }
 
     /**

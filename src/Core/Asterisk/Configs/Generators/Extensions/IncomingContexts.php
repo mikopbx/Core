@@ -20,6 +20,7 @@
 
 namespace MikoPBX\Core\Asterisk\Configs\Generators\Extensions;
 
+use MikoPBX\Common\Library\DialplanEntityIdentity;
 use MikoPBX\Common\Models\Extensions;
 use MikoPBX\Common\Models\IncomingRoutingTable;
 use MikoPBX\Common\Models\PbxSettings;
@@ -28,6 +29,7 @@ use MikoPBX\Core\Asterisk\Configs\AsteriskConfigInterface;
 use MikoPBX\Core\Asterisk\Configs\ConferenceConf;
 use MikoPBX\Core\Asterisk\Configs\AsteriskConfigClass;
 use MikoPBX\Core\Asterisk\Configs\ExtensionsConf;
+use MikoPBX\Core\System\SystemMessages;
 
 /**
  * This class generates incoming contexts for Asterisk configuration.
@@ -114,6 +116,9 @@ class IncomingContexts extends AsteriskConfigClass
      * model to fetch the relevant routes and orders them by provider, priority, and extension. The resulting data
      * is then sorted using the ExtensionsConf class's sortArrayByPriority method.
      *
+     * Routes whose stored DID is not a DID or a pattern are left out by configSafeRoutes(), so that
+     * every decision below (default route, login extension) is made over the routes actually generated.
+     *
      * @return array The array of routes.
      */
     private function getRoutes(): array
@@ -140,7 +145,35 @@ class IncomingContexts extends AsteriskConfigClass
         $data   = $m_data->toArray();
         uasort($data, ExtensionsConf::class . '::sortArrayByPriority');
 
-        return $data;
+        return self::configSafeRoutes($data);
+    }
+
+    /**
+     * Keeps the routes whose DID is a DID or an Asterisk pattern, with the number trimmed.
+     *
+     * The number is an exten line of its own, so a stored value that could start another
+     * application or line is not generated; another route of the provider may take its calls.
+     *
+     * @param array<string, array<string, mixed>> $routes Stored routes.
+     * @return array<string, array<string, mixed>> The routes to generate, `number` trimmed.
+     */
+    public static function configSafeRoutes(array $routes): array
+    {
+        foreach ($routes as $key => $route) {
+            $number = DialplanEntityIdentity::configSafeRouteNumber($route['number'] ?? null);
+            if ($number !== null) {
+                $routes[$key]['number'] = $number;
+                continue;
+            }
+            SystemMessages::sysLogMsg(
+                __CLASS__,
+                'Skipped incoming route with an invalid DID: ' . (int)$route['id'],
+                LOG_WARNING
+            );
+            unset($routes[$key]);
+        }
+
+        return $routes;
     }
 
     /**
@@ -176,7 +209,7 @@ class IncomingContexts extends AsteriskConfigClass
     {
         $needDefRout = true;
         foreach ($this->routes as $rout) {
-            $number = trim($rout['number']);
+            $number = $rout['number'];
             if ($number === 'X!' || $number === '') {
                 $needDefRout = false;
                 break;
@@ -215,7 +248,7 @@ class IncomingContexts extends AsteriskConfigClass
     private function generateRouteDialplan(array $rout): void
     {
         // Prepare the route number.
-        $number      = trim($rout['number']);
+        $number      = $rout['number'];
         $rout_number = ($number === '') ? 'X!' : $number;
         $rout_data   = &$this->dialplan[$rout_number];
 
@@ -282,7 +315,7 @@ class IncomingContexts extends AsteriskConfigClass
             return;
         }
         // Prepare the route number.
-        $number      = trim($rout['number']);
+        $number      = $rout['number'];
         $rout_number = ($number === '') ? 'X!' : $number;
 
         // Generate dial actions based on route number.
@@ -467,7 +500,7 @@ class IncomingContexts extends AsteriskConfigClass
             }
 
             // If the route number does not match with the login, continue to the next route
-            if (trim($rout['number']) !== $this->login) {
+            if ($rout['number'] !== $this->login) {
                 continue;
             }
 

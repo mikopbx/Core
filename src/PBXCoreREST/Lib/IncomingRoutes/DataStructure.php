@@ -21,6 +21,7 @@ declare(strict_types=1);
 
 namespace MikoPBX\PBXCoreREST\Lib\IncomingRoutes;
 
+use MikoPBX\Common\Library\DialplanEntityIdentity;
 use MikoPBX\Common\Providers\TranslationProvider;
 use MikoPBX\PBXCoreREST\Lib\Common\AbstractDataStructure;
 use MikoPBX\PBXCoreREST\Lib\Common\OpenApiSchemaProvider;
@@ -349,6 +350,9 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             'number' => [
                 'type' => 'string',
                 'description' => 'rest_schema_ir_number',
+                // Written verbatim into an exten line of extensions.conf: a DID, a pattern or empty
+                'pattern' => DialplanEntityIdentity::INCOMING_ROUTE_NUMBER_PATTERN,
+                'x-strict-pattern' => true,
                 'maxLength' => 50,
                 'sanitize' => 'string',
                 'example' => '74951234567'

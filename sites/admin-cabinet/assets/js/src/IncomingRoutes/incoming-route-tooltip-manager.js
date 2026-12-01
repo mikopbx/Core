@@ -106,7 +106,6 @@ class IncomingRouteTooltipManager {
                     globalTranslate.ir_number_tooltip_type1,
                     globalTranslate.ir_number_tooltip_type2,
                     globalTranslate.ir_number_tooltip_type3,
-                    globalTranslate.ir_number_tooltip_type4,
                     {
                         term: globalTranslate.ir_number_tooltip_masks_header,
                         definition: null

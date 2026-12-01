@@ -821,19 +821,15 @@ abstract class AbstractDataStructure
 
             // Add type-specific constraints
             if ($type === 'string') {
-                // Pattern validation
-                // Convert OpenAPI pattern (^pattern$) to PHP regex (/^pattern$/)
-                if (isset($definition['pattern'])) {
-                    $pattern = $definition['pattern'];
-                    // Add delimiters if not present
-                    if (!preg_match('/^[\/#~]/', $pattern)) {
-                        $pattern = '/' . $pattern . '/';
-                    }
-                    $sanitizationParts[] = 'regex:' . $pattern;
+                // Pattern sanitization: a value that does not match is replaced by its digits.
+                // Skipped for a strict pattern, which validateInputData() enforces instead, so the
+                // client gets an error for the value it sent rather than a silently altered one.
+                if (isset($definition['pattern']) && empty($definition['x-strict-pattern'])) {
+                    $sanitizationParts[] = 'regex:' . self::patternToPhpRegex($definition['pattern']);
                 }
 
                 // Max length constraint
-                if (isset($definition['maxLength'])) {
+                if (isset($definition['maxLength']) && empty($definition['x-strict-pattern'])) {
                     $sanitizationParts[] = 'max:' . $definition['maxLength'];
                 }
 
@@ -926,6 +922,9 @@ abstract class AbstractDataStructure
      * - maxLength: String must not be longer
      * - x-single-line: String must not contain CR, LF or NUL (values written into config files)
      * - pattern: not checked here; getSanitizationRules() applies it during sanitization
+     *   (a mismatching value is replaced by its digits)
+     * - x-strict-pattern: String must match `pattern`; such a field is not sanitized by its
+     *   pattern (values written into config files, where a silently altered value misroutes calls)
      *
      * Usage in SaveRecordAction (after applyDefaults, before saving):
      * ```php
@@ -1006,9 +1005,35 @@ abstract class AbstractDataStructure
             if (!empty($fieldDef['x-single-line']) && is_string($value) && strpbrk($value, "\r\n\0") !== false) {
                 $errors[] = "Field '{$fieldName}' must not contain line breaks";
             }
+
+            // A strict pattern is a constraint on the value, not a way to alter it
+            if (
+                $type === 'string'
+                && !empty($fieldDef['x-strict-pattern'])
+                && isset($fieldDef['pattern'])
+                && (!is_string($value) || preg_match(self::patternToPhpRegex($fieldDef['pattern']) . 'D', $value) !== 1)
+            ) {
+                $errors[] = "Field '{$fieldName}' must match pattern {$fieldDef['pattern']}";
+            }
         }
 
         return $errors;
+    }
+
+    /**
+     * Converts an OpenAPI pattern (^pattern$) into a PHP regex (/^pattern$/)
+     *
+     * @param string $pattern ECMA-262 pattern, or a regex that already carries its delimiters
+     * @return string Pattern with delimiters, without modifiers
+     */
+    private static function patternToPhpRegex(string $pattern): string
+    {
+        // Add delimiters if not present
+        if (!preg_match('/^[\/#~]/', $pattern)) {
+            $pattern = '/' . $pattern . '/';
+        }
+
+        return $pattern;
     }
 
     /**

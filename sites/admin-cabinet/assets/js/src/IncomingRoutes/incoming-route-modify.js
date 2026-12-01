@@ -48,6 +48,18 @@ const incomingRouteModify = {
                 },
             ],
         },
+        number: {
+            identifier: 'number',
+            optional: true,
+            rules: [
+                {
+                    // Same pattern as the REST API: the DID becomes an exten line of extensions.conf
+                    type: 'regExp',
+                    value: '/^(?=.{0,50}$)(?:[_0-9A-Za-z*#+.!-]|\\[[0-9A-Za-z*#+._-]+\\])*$/',
+                    prompt: globalTranslate.ir_ValidateDidPattern,
+                },
+            ],
+        },
         timeout: {
             identifier: 'timeout',
             rules: [

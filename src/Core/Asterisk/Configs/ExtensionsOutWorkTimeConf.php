@@ -21,6 +21,7 @@
 
 namespace MikoPBX\Core\Asterisk\Configs;
 
+use MikoPBX\Common\Library\DialplanEntityIdentity;
 use MikoPBX\Common\Library\OutWorkTimeDate;
 use MikoPBX\Common\Models\Iax;
 use MikoPBX\Common\Models\IncomingRoutingTable;
@@ -240,6 +241,20 @@ class ExtensionsOutWorkTimeConf extends AsteriskConfigClass
         $rules = IncomingRoutingTable::find($filter);
         $routesData = [];
         foreach ($rules as $inRoute) {
+            $timeConditionIds = $conditionsRoute[$inRoute->id] ?? [];
+            if ($timeConditionIds === []) {
+                continue;
+            }
+            // The route number becomes an exten line of the restriction context.
+            $number = self::getRestrictionExtens($inRoute->number);
+            if ($number === null) {
+                SystemMessages::sysLogMsg(
+                    __CLASS__,
+                    'Skipped time condition restrictions for incoming route with an invalid DID: ' . (int)$inRoute->id,
+                    LOG_WARNING
+                );
+                continue;
+            }
             $provider = $inRoute->Providers;
             if ($provider) {
                 $provByType = $provider->{ucfirst($provider->type)};
@@ -254,11 +269,32 @@ class ExtensionsOutWorkTimeConf extends AsteriskConfigClass
             } else {
                 $context_id = 'none-incoming';
             }
-            foreach ($conditionsRoute[$inRoute->id] ?? [] as $timeConditionId) {
-                $routesData[$timeConditionId][$context_id][] = empty($inRoute->number) ? ExtensionsConf::ALL_EXTENSION : $inRoute->number;
+            foreach ($timeConditionIds as $timeConditionId) {
+                $routesData[$timeConditionId][$context_id][] = $number;
             }
         }
         return $routesData;
+    }
+
+    /**
+     * The exten a time condition restriction is written for: the stored number of the incoming
+     * route, trimmed. The exten line gets the value that was checked, so a line break kept around
+     * a stored number cannot start another line of the file.
+     *
+     * A route without a number stands for any number and, as it has always been generated, so
+     * does a route with the number "0".
+     *
+     * @param mixed $number Stored DID of the incoming route.
+     * @return string|null The exten, or null when the number is not a DID or a pattern.
+     */
+    public static function getRestrictionExtens(mixed $number): ?string
+    {
+        $number = DialplanEntityIdentity::configSafeRouteNumber($number);
+        if ($number === null) {
+            return null;
+        }
+
+        return empty($number) ? ExtensionsConf::ALL_EXTENSION : $number;
     }
 
     /**

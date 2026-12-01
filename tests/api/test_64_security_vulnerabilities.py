@@ -16,6 +16,7 @@ Vulnerabilities tested:
 Reference: report_verified.md (April 11, 2026)
 """
 
+import json
 import os
 import time
 
@@ -941,6 +942,15 @@ class TestRequestBodyLimit:
 # Queue / IVR / conference identity injection into Asterisk configs
 # ============================================================================
 
+def send_json(api_client, method, path, payload):
+    """Raw JSON request; returns the response, so a 4xx can be asserted instead of raised."""
+    headers = api_client._get_headers()
+    headers['Content-Type'] = 'application/json'
+    return api_client.session.request(
+        method, f'{API_URL}/{path}', headers=headers, json=payload, timeout=30, verify=False,
+    )
+
+
 @pytest.mark.security
 class TestDialplanEntityConfigInjection:
     """
@@ -956,14 +966,6 @@ class TestDialplanEntityConfigInjection:
         ('ivr-menu', 'IVR', {'name': 'rgv3 probe', 'actions': []}),
         ('conference-rooms', 'CONFERENCE', {'name': 'rgv3 probe'}),
     ]
-
-    @staticmethod
-    def _send(api_client, method, path, payload):
-        headers = api_client._get_headers()
-        headers['Content-Type'] = 'application/json'
-        return api_client.session.request(
-            method, f'{API_URL}/{path}', headers=headers, json=payload, timeout=30, verify=False,
-        )
 
     # Regenerate both configs synchronously, so a missing marker proves the injected
     # value was not stored instead of a reload that has not run yet.
@@ -986,7 +988,7 @@ class TestDialplanEntityConfigInjection:
     @pytest.mark.parametrize('endpoint,prefix,base', RESOURCES)
     def test_injected_client_id_rejected(self, api_client, endpoint, prefix, base):
         payload = dict(base, id=f'{prefix}-ABCD]\n[{self.MARKER}]\n;', extension='2987')
-        response = self._send(api_client, 'POST', endpoint, payload)
+        response = send_json(api_client, 'POST', endpoint, payload)
         assert response.status_code == 422, response.text[:300]
         self._assert_configs_clean(api_client)
 
@@ -997,7 +999,7 @@ class TestDialplanEntityConfigInjection:
     ])
     def test_non_routable_client_id_rejected(self, api_client, endpoint, bad_id, base):
         """An ID the resource's REST route does not match would create an unreachable record."""
-        response = self._send(api_client, 'POST', endpoint, dict(base, id=bad_id, extension='2987'))
+        response = send_json(api_client, 'POST', endpoint, dict(base, id=bad_id, extension='2987'))
         assert response.status_code == 422, response.text[:300]
 
     def test_legacy_conference_id_accepted(self, api_client):
@@ -1005,10 +1007,10 @@ class TestDialplanEntityConfigInjection:
         record_id = f'CONFERENCE-ROOM-{int(time.time()):X}'
         default = api_client.get('conference-rooms:getDefault').get('data', {})
         payload = dict(self.RESOURCES[2][2], id=record_id, extension=default.get('extension'))
-        created = self._send(api_client, 'POST', 'conference-rooms', payload)
+        created = send_json(api_client, 'POST', 'conference-rooms', payload)
         try:
             assert created.status_code == 201, created.text[:300]
-            fetched = self._send(api_client, 'GET', f'conference-rooms/{record_id}', None)
+            fetched = send_json(api_client, 'GET', f'conference-rooms/{record_id}', None)
             assert fetched.status_code == 200, fetched.text[:300]
         finally:
             api_client.delete(f'conference-rooms/{record_id}')
@@ -1016,20 +1018,204 @@ class TestDialplanEntityConfigInjection:
     @pytest.mark.parametrize('endpoint,prefix,base', RESOURCES)
     def test_injected_extension_rejected_on_update(self, api_client, endpoint, prefix, base):
         default = api_client.get(f'{endpoint}:getDefault').get('data', {})
-        created = self._send(api_client, 'POST', endpoint, dict(base, extension=default.get('extension')))
+        created = send_json(api_client, 'POST', endpoint, dict(base, extension=default.get('extension')))
         assert created.status_code == 201, created.text[:300]
         record = created.json()['data']
         injected = f"{record['extension']}\nexten => 2986,1,NoOp({self.MARKER})"
         try:
-            patch = self._send(api_client, 'PATCH', f"{endpoint}/{record['id']}", {'extension': injected})
+            patch = send_json(api_client, 'PATCH', f"{endpoint}/{record['id']}", {'extension': injected})
             assert patch.status_code == 422, patch.text[:300]
-            put = self._send(
+            put = send_json(
                 api_client, 'PUT', f"{endpoint}/{record['id']}", dict(base, extension=injected),
             )
             assert put.status_code == 422, put.text[:300]
             self._assert_configs_clean(api_client)
         finally:
             api_client.delete(f"{endpoint}/{record['id']}")
+
+
+# ============================================================================
+# Incoming route DID injection into extensions.conf
+# ============================================================================
+
+@pytest.mark.security
+class TestIncomingRouteDidInjection:
+    """
+    The number (DID) of an incoming route is an exten line of its own in
+    extensions.conf: in the incoming context of its provider and in the
+    restriction contexts of the time conditions it belongs to. A value that
+    could start another application or line must be rejected on
+    create/PUT/PATCH, and a stored value that is not a DID must not be
+    generated.
+    """
+
+    MARKER = 'DIDPROBE'
+    REPORTER_POC = '_X!,1,Goto(outgoing,${EXTEN},1)\nexten => 999'
+    INJECTED = [
+        REPORTER_POC,
+        f'2987,1,NoOp({MARKER})',
+        f'2987; {MARKER}',
+        f'2987\nexten => 2986,1,NoOp({MARKER})',
+        '_495[1-3',
+    ]
+    VALID_DIDS = ['', '0', '+74951234567', 'trunk_01.example', '_X.', '_495[1-3]']
+    BASE = {'rulename': 'did probe', 'providerid': 'none'}
+    REGENERATE_CONFIGS = (
+        "php -r 'require_once \"Globals.php\";"
+        " MikoPBX\\Core\\Asterisk\\Configs\\ExtensionsConf::reload();' >/dev/null 2>&1; echo rc=$?"
+    )
+    # A number written into the database, with the line break JSON sends in a response
+    STORED = '2987\nexten => 2986,1,NoOp(DIDPROBE)'
+    # The two shapes an injected DID takes in extensions.conf
+    PROBES = (f'NoOp({MARKER})', 'exten => _X!,1,Goto(outgoing')
+
+    def _create(self, api_client, **fields):
+        created = api_client.post('incoming-routes', dict(self.BASE, **fields))
+        assert created.get('result') is True, created.get('messages')
+        return str(created['data']['id'])
+
+    def _probe_lines(self, api_client):
+        """Regenerate extensions.conf synchronously and count the injected lines in it."""
+        regenerated = api_client.post('system:executeBashCommand', {'command': self.REGENERATE_CONFIGS})
+        output = regenerated.get('data', {}).get('output', '').strip()
+        assert output == 'rc=0', f'Config regeneration failed: {output}'
+        lines = 0
+        for probe in self.PROBES:
+            check = api_client.post('system:executeBashCommand', {
+                'command': f'grep -cF {json.dumps(probe)} /etc/asterisk/extensions.conf || true'
+            })
+            lines += int(check.get('data', {}).get('output', '0').strip() or 0)
+        return lines
+
+    def _create_time_condition(self, api_client, record_id):
+        """Link a holiday far in the future to the route: its restriction context exists but never applies."""
+        condition = api_client.post('off-work-times', {
+            'description': 'did probe',
+            'date_from': '2030-01-01',
+            'date_to': '2030-01-02',
+            'weekday_from': -1,
+            'weekday_to': -1,
+            'time_from': '',
+            'time_to': '',
+            'action': 'extension',
+            'extension': 'hangup',
+            'incomingRouteIds': [int(record_id)],
+        })
+        assert condition.get('result') is True, condition.get('messages')
+        return condition['data']['id']
+
+    def _count_lines(self, api_client, pattern, fixed=True):
+        flag = '-cF' if fixed else '-c'
+        check = api_client.post('system:executeBashCommand', {
+            'command': f'grep {flag} {json.dumps(pattern)} /etc/asterisk/extensions.conf || true'
+        })
+        return int(check['data']['output'].strip() or 0)
+
+    def _context(self, api_client, name):
+        """The lines of one context of extensions.conf, whatever else the stand holds."""
+        got = api_client.post('system:executeBashCommand', {
+            'command': f"sed -n '/^\\[{name}\\]$/,/^\\[/p' /etc/asterisk/extensions.conf"
+        })
+        lines = got['data']['output'].splitlines()[1:]
+        if lines and lines[-1].startswith('['):
+            lines.pop()
+        return lines
+
+    def _overwrite_number(self, api_client, record_id, sql_value, stored):
+        """Write a number straight into the database, as an import or a direct write would."""
+        api_client.post('system:executeBashCommand', {'command': (
+            f'sqlite3 -cmd ".timeout 5000" /cf/conf/mikopbx.db "UPDATE m_IncomingRoutingTable '
+            f'SET number = {sql_value} WHERE id = {int(record_id)}"'
+        )})
+        # Without the read-back a locked database or a missing sqlite3 would pass for nothing
+        assert api_client.get(f'incoming-routes/{record_id}')['data']['number'] == stored
+
+    @pytest.mark.parametrize('number', INJECTED,
+                             ids=['reporter poc', 'comma', 'semicolon', 'line break', 'unclosed class'])
+    def test_injected_did_rejected_on_create(self, api_client, number):
+        response = send_json(api_client, 'POST', 'incoming-routes', dict(self.BASE, number=number))
+        try:
+            assert response.status_code == 422, response.text[:300]
+            assert self._probe_lines(api_client) == 0
+        finally:
+            # Leave no injected route behind when the injection goes through
+            try:
+                created = (response.json() or {}).get('data') or {}
+            except ValueError:
+                # Not JSON (a filter or a proxy answered): the assertion above is the real failure
+                created = {}
+            if created.get('id'):
+                api_client.delete(f"incoming-routes/{created['id']}")
+
+    def test_injected_did_rejected_on_update(self, api_client):
+        record_id = self._create(api_client, number='2987')
+        try:
+            for number in self.INJECTED:
+                patch = send_json(api_client, 'PATCH', f'incoming-routes/{record_id}', {'number': number})
+                assert patch.status_code == 422, (number, patch.text[:300])
+            put = send_json(api_client, 'PUT', f'incoming-routes/{record_id}', dict(self.BASE, number=self.INJECTED[3]))
+            assert put.status_code == 422, put.text[:300]
+            record = api_client.get(f'incoming-routes/{record_id}')['data']
+            assert record['number'] == '2987'
+            assert self._probe_lines(api_client) == 0
+        finally:
+            api_client.delete(f'incoming-routes/{record_id}')
+
+    @pytest.mark.parametrize('number', VALID_DIDS,
+                             ids=['empty', 'zero', 'international', 'login', 'pattern', 'class'])
+    def test_valid_did_accepted(self, api_client, number):
+        record_id = self._create(api_client, number=number)
+        try:
+            assert api_client.get(f'incoming-routes/{record_id}')['data']['number'] == number
+        finally:
+            api_client.delete(f'incoming-routes/{record_id}')
+
+    def test_stored_did_that_is_not_a_did_is_not_generated(self, api_client):
+        """A row written another way (import, direct write) must not reach the dialplan either."""
+        record_id = self._create(api_client, number='2987')
+        condition_id = None
+        try:
+            condition_id = self._create_time_condition(api_client, record_id)
+            self._overwrite_number(
+                api_client, record_id, f"'2987' || char(10) || 'exten => 2986,1,NoOp({self.MARKER})'", self.STORED,
+            )
+            assert self._probe_lines(api_client) == 0
+        finally:
+            if condition_id is not None:
+                api_client.delete(f'off-work-times/{condition_id}')
+            api_client.delete(f'incoming-routes/{record_id}')
+
+    def test_stored_number_with_a_line_break_around_it_cannot_start_a_line(self, api_client):
+        """A section name kept after a line break must come out as the literal that was checked."""
+        record_id = self._create(api_client, number='2987')
+        condition_id = None
+        try:
+            condition_id = self._create_time_condition(api_client, record_id)
+            self._overwrite_number(api_client, record_id, f"char(10) || '[{self.MARKER}]'", f'\n[{self.MARKER}]')
+            assert self._probe_lines(api_client) == 0
+            restriction = self._context(api_client, f'check-out-work-time-{condition_id}-none-incoming')
+            assert restriction[0] == f'exten => [{self.MARKER}],1,NoOp(-)', restriction
+        finally:
+            if condition_id is not None:
+                api_client.delete(f'off-work-times/{condition_id}')
+            api_client.delete(f'incoming-routes/{record_id}')
+
+    def test_stored_did_with_spaces_around_it_is_generated(self, api_client):
+        """The admin cabinet before the REST API stored the number as typed; such a route keeps working."""
+        record_id = self._create(api_client, number='2987')
+        condition_id = None
+        try:
+            condition_id = self._create_time_condition(api_client, record_id)
+            self._overwrite_number(api_client, record_id, "' 2987 '", ' 2987 ')
+            assert self._probe_lines(api_client) == 0
+            incoming = self._context(api_client, 'none-incoming')
+            restriction = self._context(api_client, f'check-out-work-time-{condition_id}-none-incoming')
+            assert incoming.count('exten => _2987,1,NoOp(--- Incoming call ---)') == 1, incoming
+            assert restriction.count('exten => 2987,1,NoOp(-)') == 1, restriction
+        finally:
+            if condition_id is not None:
+                api_client.delete(f'off-work-times/{condition_id}')
+            api_client.delete(f'incoming-routes/{record_id}')
 
 if __name__ == '__main__':
     pytest.main([__file__, '-v', '-s', '--tb=long'])
