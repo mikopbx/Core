@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'Mise à jour du statut',
     'ex_UserPhotography' => 'Photo de l\'employé',
     'ex_Username' => 'Nom complet de l\'utilisateur',
+    'ex_ValidateDialstringPattern' => 'La chaîne de composition ne peut contenir que des chiffres, des lettres latines et les caractères + * # / . _ -. La longueur maximale est de 255 caractères.',
     'ex_ValidateEmailEmpty' => 'Il est probable que l\'adresse e-mail ne soit pas saisie correctement',
     'ex_ValidateExtensionNumber' => 'Le numéro de poste ne doit contenir que des chiffres',
     'ex_ValidateForwardingToBeDifferent' => 'Vous ne pouvez pas configurer le transfert d\'appel vers votre propre numéro',

@@ -36,6 +36,15 @@ final class DialplanEntityIdentity
      */
     public const string INCOMING_ROUTE_NUMBER_PATTERN = '^(?=.{0,50}$)(?:[_0-9A-Za-z*#+.!-]|\[[0-9A-Za-z*#+._-]+\])*$';
 
+    /**
+     * Dial string of the mobile number of an employee (OpenAPI `pattern` of `mobile_dialstring`): up to
+     * 255 characters of digits, letters and `+*#/._-`, e.g. a number in the format the provider needs, an
+     * internal number or SIP/<provider id>/<number>, or empty. The string is the value of Set() and the
+     * exten argument of Goto() in extensions.conf, so it holds nothing that could end an argument, start a
+     * substitution or another line.
+     */
+    public const string EXTERNAL_PHONE_DIALSTRING_PATTERN = '^(?:[0-9A-Za-z+*#\/._-]{1,255})?$';
+
     /** Stored routing destinations (extension numbers, system targets such as hangup or voicemail). */
     private const string STORED_DESTINATION_PATTERN = '/^[A-Za-z0-9*#+_.-]{1,64}$/D';
 
@@ -114,6 +123,33 @@ final class DialplanEntityIdentity
         $number = trim($number);
 
         return preg_match('/' . self::INCOMING_ROUTE_NUMBER_PATTERN . '/D', $number) === 1 ? $number : null;
+    }
+
+    /**
+     * Checks a dial string supplied for the mobile number of an employee.
+     */
+    public static function isValidDialstring(mixed $dialstring): bool
+    {
+        return is_string($dialstring)
+            && preg_match('/' . self::EXTERNAL_PHONE_DIALSTRING_PATTERN . '/D', $dialstring) === 1;
+    }
+
+    /**
+     * Checks a stored dial string of an external phone before it is written into Asterisk configs.
+     *
+     * @return string|null The trimmed dial string, or null when it cannot be written into a dialplan line.
+     */
+    public static function configSafeDialstring(mixed $dialstring): ?string
+    {
+        // No dial string was always generated as an empty value
+        $dialstring = $dialstring ?? '';
+        if (!is_string($dialstring)) {
+            return null;
+        }
+
+        $dialstring = trim($dialstring);
+
+        return self::isValidDialstring($dialstring) ? $dialstring : null;
     }
 
     /**

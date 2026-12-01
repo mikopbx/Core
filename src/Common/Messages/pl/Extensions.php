@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'Aktualizacja statusu',
     'ex_UserPhotography' => 'Zdjęcie pracownika',
     'ex_Username' => 'Pełna nazwa użytkownika',
+    'ex_ValidateDialstringPattern' => 'Ciąg wybierania może zawierać tylko cyfry, litery łacińskie i znaki + * # / . _ -. Maksymalna długość to 255 znaków.',
     'ex_ValidateEmailEmpty' => 'Prawdopodobnie adres e-mail został wpisany nieprawidłowo',
     'ex_ValidateExtensionNumber' => 'Numer wewnętrzny może zawierać tylko cyfry',
     'ex_ValidateForwardingToBeDifferent' => 'Nie można skonfigurować przekazywania połączeń na własny numer',

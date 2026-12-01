@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'Statusopdatering',
     'ex_UserPhotography' => 'Medarbejder foto',
     'ex_Username' => 'Brugerens fulde navn',
+    'ex_ValidateDialstringPattern' => 'Opkaldsstrengen må kun indeholde cifre, latinske bogstaver og tegnene + * # / . _ -. Maksimal længde er 255 tegn.',
     'ex_ValidateEmailEmpty' => 'Sandsynligvis er e-mail-adressen indtastet forkert',
     'ex_ValidateExtensionNumber' => 'Udvidelsesnummer må kun indeholde tal',
     'ex_ValidateForwardingToBeDifferent' => 'Du kan ikke konfigurere viderestilling af opkald til dit eget nummer',

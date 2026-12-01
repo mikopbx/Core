@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'Aggiornamento dello stato',
     'ex_UserPhotography' => 'Foto del dipendente',
     'ex_Username' => 'Nome completo dell\'utente',
+    'ex_ValidateDialstringPattern' => 'La stringa di composizione può contenere solo cifre, lettere latine e i caratteri + * # / . _ -. La lunghezza massima è di 255 caratteri.',
     'ex_ValidateEmailEmpty' => 'Probabilmente l\'indirizzo e-mail è stato inserito in modo errato',
     'ex_ValidateExtensionNumber' => 'Il numero di interno deve contenere solo numeri',
     'ex_ValidateForwardingToBeDifferent' => 'Non puoi impostare il trasferimento di chiamata sul tuo numero',

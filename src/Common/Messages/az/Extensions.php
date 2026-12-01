@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'Status yeniləməsi',
     'ex_UserPhotography' => 'İşçi şəkli',
     'ex_Username' => 'İstifadəçi adı',
+    'ex_ValidateDialstringPattern' => 'Yığım sətri yalnız rəqəmlər, latın hərfləri və + * # / . _ - işarələrini ehtiva edə bilər. Maksimum uzunluq 255 simvoldur.',
     'ex_ValidateEmailEmpty' => 'Ola bilsin ki, e-poçt ünvanı səhv daxil edilib',
     'ex_ValidateExtensionNumber' => 'Daxili nömrə yalnız rəqəmlərdən ibarət olmalıdır',
     'ex_ValidateForwardingToBeDifferent' => 'Siz öz nömrənizə zəng yönləndirməsini qura bilməzsiniz',

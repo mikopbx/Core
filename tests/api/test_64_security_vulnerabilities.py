@@ -23,7 +23,7 @@ import time
 import pytest
 import requests
 
-from conftest import MikoPBXClient
+from conftest import MikoPBXClient, generate_unique_extension, generate_unique_mobile
 from config import get_config
 
 config = get_config()
@@ -1216,6 +1216,179 @@ class TestIncomingRouteDidInjection:
             if condition_id is not None:
                 api_client.delete(f'off-work-times/{condition_id}')
             api_client.delete(f'incoming-routes/{record_id}')
+
+
+# ============================================================================
+# Employee dial string injection into extensions.conf
+# ============================================================================
+
+@pytest.mark.security
+class TestEmployeeDialstringInjection:
+    """
+    The dial string of the mobile number of an employee is written into
+    extensions.conf as the value of Set(EXTERNALPHONE=...) and as the exten
+    argument of Goto(outgoing,...) in the internal context. A value that could
+    start another application or line must be rejected on create, PUT, PATCH and
+    batch create, and a stored value of that kind must not be generated.
+    """
+
+    MARKER = 'DSPROBE'
+    INJECTED = [
+        f'79171234567\nexten => _X!,1,NoOp({MARKER})',
+        f'7917,1,NoOp({MARKER})',
+        f'79${{EXTEN}}{MARKER}',
+        f'79"x" == "x{MARKER}',
+    ]
+    VALID = ['79174567890', '+79174567891', '201', 'SIP/SIP-1698919803/79174567892']
+    REGENERATE_CONFIGS = (
+        "php -r 'require_once \"Globals.php\";"
+        " MikoPBX\\Core\\Asterisk\\Configs\\ExtensionsConf::reload();' >/dev/null 2>&1; echo rc=$?"
+    )
+    # A dial string written into the database, with the line break JSON sends in a response
+    STORED = f'79171234567\nexten => _X!,1,NoOp({MARKER})'
+
+    def _employee(self, **fields):
+        """An employee with a mobile number: its dial string reaches extensions.conf."""
+        return dict(
+            {
+                'user_username': 'dial string probe',
+                'number': generate_unique_extension(prefix='7', width=5),
+                'mobile_number': generate_unique_mobile('78'),
+            },
+            **fields,
+        )
+
+    def _create(self, api_client, **fields):
+        created = api_client.post('employees', self._employee(**fields))
+        assert created.get('result') is True, created.get('messages')
+        return str(created['data']['id'])
+
+    def _regenerate(self, api_client):
+        """Regenerate extensions.conf synchronously, so the file holds the stored values."""
+        regenerated = api_client.post('system:executeBashCommand', {'command': self.REGENERATE_CONFIGS})
+        output = regenerated.get('data', {}).get('output', '').strip()
+        assert output == 'rc=0', f'Config regeneration failed: {output}'
+
+    def _probe_lines(self, api_client):
+        """Count the injected lines of a freshly regenerated extensions.conf."""
+        self._regenerate(api_client)
+        check = api_client.post('system:executeBashCommand', {
+            'command': f'grep -cF {json.dumps(self.MARKER)} /etc/asterisk/extensions.conf || true'
+        })
+        return int(check['data']['output'].strip() or 0)
+
+    def _count_lines(self, api_client, line):
+        """Count the lines of extensions.conf as regenerated last."""
+        check = api_client.post('system:executeBashCommand', {
+            'command': f'grep -cF {json.dumps(line)} /etc/asterisk/extensions.conf || true'
+        })
+        return int(check['data']['output'].strip() or 0)
+
+    def _mobile_number(self, api_client, record_id):
+        return api_client.get(f'employees/{record_id}')['data']['mobile_number']
+
+    def _overwrite_dialstring(self, api_client, mobile, sql_value, stored, record_id):
+        """Write a dial string straight into the database, as a direct write would."""
+        api_client.post('system:executeBashCommand', {'command': (
+            f'sqlite3 -cmd ".timeout 5000" /cf/conf/mikopbx.db "UPDATE m_ExternalPhones '
+            f'SET dialstring = {sql_value} WHERE extension = \'{mobile}\'"'
+        )})
+        # Without the read-back a locked database or a missing sqlite3 would pass for nothing
+        assert api_client.get(f'employees/{record_id}')['data']['mobile_dialstring'] == stored
+
+    def _created_ids(self, response):
+        """The ids a request created, for the cleanup when an injection goes through."""
+        try:
+            data = (response.json() or {}).get('data')
+        except ValueError:
+            # Not JSON (a filter or a proxy answered): the status assertion is the real failure
+            return []
+        if not isinstance(data, dict):
+            return []
+        if 'id' in data:
+            return [str(data['id'])]
+        return [
+            str(result['data']['id']) for result in data.get('results', [])
+            if isinstance(result.get('data'), dict) and result['data'].get('id')
+        ]
+
+    @pytest.mark.parametrize('dialstring', INJECTED,
+                             ids=['line break', 'comma', 'dollar', 'quote'])
+    def test_injected_dialstring_rejected_on_create(self, api_client, dialstring):
+        response = send_json(api_client, 'POST', 'employees', self._employee(mobile_dialstring=dialstring))
+        try:
+            assert response.status_code == 422, response.text[:300]
+            assert self._probe_lines(api_client) == 0
+        finally:
+            # Leave no injected employee behind when the injection goes through
+            for record_id in self._created_ids(response):
+                api_client.delete(f'employees/{record_id}')
+
+    def test_injected_dialstring_rejected_on_update(self, api_client):
+        record_id = self._create(api_client, mobile_dialstring='79174567890')
+        try:
+            record = api_client.get(f'employees/{record_id}')['data']
+            base = {key: record[key] for key in ('user_username', 'number', 'mobile_number')}
+            for dialstring in self.INJECTED:
+                patch = send_json(api_client, 'PATCH', f'employees/{record_id}', {'mobile_dialstring': dialstring})
+                assert patch.status_code == 422, (dialstring, patch.text[:300])
+            put = send_json(api_client, 'PUT', f'employees/{record_id}', dict(base, mobile_dialstring=self.INJECTED[0]))
+            assert put.status_code == 422, put.text[:300]
+            record = api_client.get(f'employees/{record_id}')['data']
+            assert record['mobile_dialstring'] == '79174567890'
+            assert self._probe_lines(api_client) == 0
+        finally:
+            api_client.delete(f'employees/{record_id}')
+
+    @pytest.mark.parametrize('dialstring', VALID,
+                             ids=['number', 'international', 'internal', 'provider'])
+    def test_valid_dialstring_accepted(self, api_client, dialstring):
+        record_id = self._create(api_client, mobile_dialstring=dialstring)
+        try:
+            assert api_client.get(f'employees/{record_id}')['data']['mobile_dialstring'] == dialstring
+        finally:
+            api_client.delete(f'employees/{record_id}')
+
+    def test_injected_dialstring_rejected_on_batch_create(self, api_client):
+        """Batch create and the CSV import save through SaveEmployeeAction, which checks the same pattern."""
+        response = send_json(api_client, 'POST', 'employees:batchCreate', {
+            'employees': [self._employee(mobile_dialstring=self.INJECTED[0])],
+        })
+        try:
+            assert response.status_code == 422, response.text[:300]
+            assert self._probe_lines(api_client) == 0
+        finally:
+            for record_id in self._created_ids(response):
+                api_client.delete(f'employees/{record_id}')
+
+    def test_stored_dialstring_that_is_not_a_dial_string_is_not_generated(self, api_client):
+        """A row written another way (a direct write, a restore of an old database) must not reach the dialplan."""
+        record_id = self._create(api_client)
+        try:
+            mobile = self._mobile_number(api_client, record_id)
+            self._overwrite_dialstring(
+                api_client, mobile,
+                f"'79171234567' || char(10) || 'exten => _X!,1,NoOp({self.MARKER})'", self.STORED, record_id,
+            )
+            assert self._probe_lines(api_client) == 0
+            # The mobile number has lost its block in the internal context altogether
+            assert self._count_lines(api_client, f'exten => _{mobile},1,Set(EXTERNALPHONE=') == 0
+        finally:
+            api_client.delete(f'employees/{record_id}')
+
+    def test_stored_dialstring_with_spaces_around_it_is_generated_trimmed(self, api_client):
+        """A dial string stored as typed used to be written with the spaces; it is now written as it was checked."""
+        # The dial string is the mobile number of its own employee, so no other row of the stand shares it
+        record_id = self._create(api_client)
+        try:
+            mobile = self._mobile_number(api_client, record_id)
+            dialstring = mobile.lstrip('+')
+            self._overwrite_dialstring(api_client, mobile, f"' {dialstring} '", f' {dialstring} ', record_id)
+            self._regenerate(api_client)
+            assert self._count_lines(api_client, f'exten => _{mobile},1,Set(EXTERNALPHONE={dialstring})') == 1
+            assert self._count_lines(api_client, f'same => n,Goto(outgoing,{dialstring},1)') == 1
+        finally:
+            api_client.delete(f'employees/{record_id}')
 
 if __name__ == '__main__':
     pytest.main([__file__, '-v', '-s', '--tb=long'])

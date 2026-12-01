@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => '状态更新',
     'ex_UserPhotography' => '员工照片',
     'ex_Username' => '用户全名',
+    'ex_ValidateDialstringPattern' => '拨号字符串只能包含数字、拉丁字母和字符 + * # / . _ -。最大长度为 255 个字符。',
     'ex_ValidateEmailEmpty' => '可能邮箱地址输入不正确',
     'ex_ValidateExtensionNumber' => '内部号码只能包含数字',
     'ex_ValidateForwardingToBeDifferent' => '不能设置转接到自己的号码',

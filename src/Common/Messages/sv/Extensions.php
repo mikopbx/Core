@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'Statusuppdatering',
     'ex_UserPhotography' => 'Anställd foto',
     'ex_Username' => 'Användarens fullständiga namn',
+    'ex_ValidateDialstringPattern' => 'Uppringningssträngen får endast innehålla siffror, latinska bokstäver och tecknen + * # / . _ -. Maximal längd är 255 tecken.',
     'ex_ValidateEmailEmpty' => 'Förmodligen anges e-postadressen felaktigt',
     'ex_ValidateExtensionNumber' => 'Anknytningsnummer får endast innehålla nummer',
     'ex_ValidateForwardingToBeDifferent' => 'Du kan inte ställa in vidarekoppling till ditt eget nummer',

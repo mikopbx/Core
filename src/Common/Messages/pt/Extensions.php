@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'Atualização de status',
     'ex_UserPhotography' => 'foto do funcionário',
     'ex_Username' => 'Nome completo do usuário',
+    'ex_ValidateDialstringPattern' => 'A string de marcação pode conter apenas dígitos, letras latinas e os caracteres + * # / . _ -. O comprimento máximo é de 255 caracteres.',
     'ex_ValidateEmailEmpty' => 'Provavelmente o endereço de email foi digitado incorretamente',
     'ex_ValidateExtensionNumber' => 'O número do ramal deve conter apenas números',
     'ex_ValidateForwardingToBeDifferent' => 'Você não pode configurar o encaminhamento de chamadas para seu próprio número',

@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'Status Update',
     'ex_UserPhotography' => 'Mitarbeiterfoto',
     'ex_Username' => 'Benutzername',
+    'ex_ValidateDialstringPattern' => 'Die Wählzeichenfolge darf nur Ziffern, lateinische Buchstaben und die Zeichen + * # / . _ - enthalten. Die maximale Länge beträgt 255 Zeichen.',
     'ex_ValidateEmailEmpty' => 'Die E-Mail-Adresse scheint nicht korrekt',
     'ex_ValidateExtensionNumber' => 'Die Nebenstellennummer darf nur Nummern enthalten',
     'ex_ValidateForwardingToBeDifferent' => 'Weiterleiten zur eigenen Nummer ist nicht möglich',

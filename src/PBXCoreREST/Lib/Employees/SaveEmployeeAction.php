@@ -25,6 +25,7 @@ use MikoPBX\Common\Models\ExternalPhones;
 use MikoPBX\Common\Models\PbxSettings;
 use MikoPBX\Common\Models\Sip;
 use MikoPBX\Common\Models\Users;
+use MikoPBX\Common\Library\DialplanEntityIdentity;
 use MikoPBX\Common\Providers\ModelsMetadataProvider;
 use MikoPBX\Common\Providers\TranslationProvider;
 use MikoPBX\PBXCoreREST\Lib\Common\AbstractSaveRecordAction;
@@ -701,6 +702,12 @@ class SaveEmployeeAction extends AbstractSaveRecordAction
             if (!preg_match('/^\+?[1-9]\d{1,14}$/', $sanitizedData['mobile_number'])) {
                 $validationErrors[] = TranslationProvider::translate('ex_ValidateMobileIsNotCorrect');
             }
+        }
+
+        // The dial string is written into extensions.conf as it is stored, so it is not altered here
+        $dialstring = $sanitizedData['mobile_dialstring'] ?? null;
+        if (isset($dialstring) && !DialplanEntityIdentity::isValidDialstring($dialstring)) {
+            $validationErrors[] = TranslationProvider::translate('ex_ValidateDialstringPattern');
         }
 
         // Validate fwd_ringlength (3-180 if forwarding is set)

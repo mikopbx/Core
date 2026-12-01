@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'Atualização de status',
     'ex_UserPhotography' => 'foto do ramal',
     'ex_Username' => 'Nome completo do usuário',
+    'ex_ValidateDialstringPattern' => 'A string de discagem pode conter apenas dígitos, letras latinas e os caracteres + * # / . _ -. O comprimento máximo é de 255 caracteres.',
     'ex_ValidateEmailEmpty' => 'Provavelmente o endereço de e-mail foi inserido incorretamente',
     'ex_ValidateExtensionNumber' => 'O número do ramal deve consistir apenas em números',
     'ex_ValidateForwardingToBeDifferent' => 'Você não pode configurar o encaminhamento de chamadas para seu próprio número',

@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'อัปเดตสถานะ',
     'ex_UserPhotography' => 'รูปถ่ายพนักงาน',
     'ex_Username' => 'ชื่อเต็มของผู้ใช้',
+    'ex_ValidateDialstringPattern' => 'สตริงกดหมายเลขสามารถมีได้เฉพาะตัวเลข ตัวอักษรละติน และสัญลักษณ์ + * # / . _ - เท่านั้น ความยาวสูงสุดคือ 255 ตัวอักษร',
     'ex_ValidateEmailEmpty' => 'อาจมีการป้อนที่อยู่อีเมลไม่ถูกต้อง',
     'ex_ValidateExtensionNumber' => 'หมายเลขภายในต้องประกอบด้วยตัวเลขเท่านั้น',
     'ex_ValidateForwardingToBeDifferent' => 'คุณไม่สามารถตั้งค่าการส่งต่อไปยังหมายเลขของคุณเองได้',

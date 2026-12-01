@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'Aktualizace stavu',
     'ex_UserPhotography' => 'Fotografie zaměstnance',
     'ex_Username' => 'Jméno a příjmení uživatele',
+    'ex_ValidateDialstringPattern' => 'Vytáčecí řetězec může obsahovat pouze číslice, latinská písmena a znaky + * # / . _ -. Maximální délka je 255 znaků.',
     'ex_ValidateEmailEmpty' => 'E-mailová adresa je pravděpodobně zadána nesprávně',
     'ex_ValidateExtensionNumber' => 'Interní číslo smí obsahovat pouze číslice',
     'ex_ValidateForwardingToBeDifferent' => 'Nemůžete nastavit přesměrování hovorů na své vlastní číslo',

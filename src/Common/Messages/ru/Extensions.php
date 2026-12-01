@@ -96,6 +96,7 @@ return [
     'ex_UpdateStatus' => 'Обновление статуса',
     'ex_UserPhotography' => 'Фотография сотрудника',
     'ex_Username' => 'Имя пользователя',
+    'ex_ValidateDialstringPattern' => 'Строка набора может содержать только цифры, латинские буквы и знаки + * # / . _ -. Максимальная длина 255 символов.',
     'ex_ValidateEmailEmpty' => 'Возможно, адрес электронной почты указан неверно',
     'ex_ValidateExtensionNumber' => 'Внутренний номер должен состоять только из цифр',
     'ex_ForwardingNumberNotExists' => 'Номер переадресации "%number%" не существует в системе',

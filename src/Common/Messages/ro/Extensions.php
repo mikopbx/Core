@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'Actualizarea stării',
     'ex_UserPhotography' => 'Poza angajatului',
     'ex_Username' => 'Nume de utilizator',
+    'ex_ValidateDialstringPattern' => 'Șirul de apel poate conține doar cifre, litere latine și caracterele + * # / . _ -. Lungimea maximă este de 255 de caractere.',
     'ex_ValidateEmailEmpty' => 'Posibil adresa de e-mail a fost introdusă incorect.',
     'ex_ValidateExtensionNumber' => 'Numărul de extensie trebuie să conțină numai numere',
     'ex_ValidateForwardingToBeDifferent' => 'Nu puteți configura redirecționarea apelurilor către propriul număr.',

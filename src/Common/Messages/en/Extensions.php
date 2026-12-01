@@ -96,6 +96,7 @@ return [
     'ex_UpdateStatus' => 'Status update',
     'ex_UserPhotography' => 'Employee photo',
     'ex_Username' => 'Username',
+    'ex_ValidateDialstringPattern' => 'Dial string may contain only digits, Latin letters and the characters + * # / . _ -. Maximum length is 255 characters.',
     'ex_ValidateEmailEmpty' => 'Likely the email address is invalid',
     'ex_ValidateExtensionNumber' => 'Extension number must only consist of numbers',
     'ex_ForwardingNumberNotExists' => 'Forwarding number "%number%" does not exist in the system',

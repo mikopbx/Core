@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'Állapotfrissítés',
     'ex_UserPhotography' => 'Alkalmazotti fotó',
     'ex_Username' => 'A felhasználó teljes neve',
+    'ex_ValidateDialstringPattern' => 'A hívási sztring csak számjegyeket, latin betűket és a + * # / . _ - karaktereket tartalmazhat. A maximális hossz 255 karakter.',
     'ex_ValidateEmailEmpty' => 'Valószínűleg rosszul adta meg az e-mail címet',
     'ex_ValidateExtensionNumber' => 'A mellékszám csak számokból állhat',
     'ex_ValidateForwardingToBeDifferent' => 'A saját számra történő továbbítást nem állíthatja be',

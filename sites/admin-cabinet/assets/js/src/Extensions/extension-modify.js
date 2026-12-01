@@ -105,6 +105,18 @@ const extension = {
                 },
             ],
         },
+        mobile_dialstring: {
+            optional: true,
+            identifier: 'mobile_dialstring',
+            rules: [
+                {
+                    // Same pattern as the REST API: the dial string is written into extensions.conf
+                    type: 'regExp',
+                    value: '/^(?:[0-9A-Za-z+*#\/._-]{1,255})?$/',
+                    prompt: globalTranslate.ex_ValidateDialstringPattern,
+                },
+            ],
+        },
         user_email: {
             optional: true,
             identifier: 'user_email',

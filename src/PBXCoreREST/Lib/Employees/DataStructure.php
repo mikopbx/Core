@@ -23,6 +23,7 @@ use MikoPBX\Common\Models\Extensions;
 use MikoPBX\Common\Models\PbxSettings;
 use MikoPBX\Common\Models\Sip;
 use MikoPBX\Common\Models\Users;
+use MikoPBX\Common\Library\DialplanEntityIdentity;
 use MikoPBX\PBXCoreREST\Lib\Common\AbstractDataStructure;
 use MikoPBX\PBXCoreREST\Lib\Common\AvatarHelper;
 use MikoPBX\PBXCoreREST\Lib\Common\OpenApiSchemaProvider;
@@ -456,6 +457,9 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             'mobile_dialstring' => [
                 'type' => 'string',
                 'description' => 'rest_schema_emp_mobile_dialstring',
+                // Written into extensions.conf as the value of Set() and the exten argument of Goto()
+                'pattern' => DialplanEntityIdentity::EXTERNAL_PHONE_DIALSTRING_PATTERN,
+                'x-strict-pattern' => true,
                 'maxLength' => 255,
                 'sanitize' => 'string',
                 'default' => '',

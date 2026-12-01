@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'Cập nhật trạng thái',
     'ex_UserPhotography' => 'Ảnh nhân viên',
     'ex_Username' => 'Họ tên người dùng',
+    'ex_ValidateDialstringPattern' => 'Chuỗi quay số chỉ được chứa chữ số, chữ cái Latin và các ký hiệu + * # / . _ -. Độ dài tối đa là 255 ký tự.',
     'ex_ValidateEmailEmpty' => 'Có lẽ địa chỉ email được nhập không chính xác',
     'ex_ValidateExtensionNumber' => 'Số nội bộ chỉ được chứa các chữ số',
     'ex_ValidateForwardingToBeDifferent' => 'Không thể thiết lập chuyển tiếp cuộc gọi đến chính số của bạn',

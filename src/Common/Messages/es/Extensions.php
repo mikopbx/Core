@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'Actualización de estado',
     'ex_UserPhotography' => 'foto de empleado',
     'ex_Username' => 'Nombre completo del usuario',
+    'ex_ValidateDialstringPattern' => 'La cadena de marcado solo puede contener dígitos, letras latinas y los caracteres + * # / . _ -. La longitud máxima es de 255 caracteres.',
     'ex_ValidateEmailEmpty' => 'Probablemente la dirección de correo electrónico se ingresó incorrectamente',
     'ex_ValidateExtensionNumber' => 'El número de extensión solo debe contener números',
     'ex_ValidateForwardingToBeDifferent' => 'No puede configurar el desvío de llamadas a su propio número',

@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'Durum güncelleme',
     'ex_UserPhotography' => 'Çalışan fotoğrafı',
     'ex_Username' => 'Kullanıcının tam adı',
+    'ex_ValidateDialstringPattern' => 'Arama dizesi yalnızca rakam, Latin harf ve + * # / . _ - karakterlerini içerebilir. Azami uzunluk 255 karakterdir.',
     'ex_ValidateEmailEmpty' => 'E-posta adresi muhtemelen yanlış girilmiş',
     'ex_ValidateExtensionNumber' => 'Dahili numara yalnızca rakamlardan oluşmalıdır',
     'ex_ValidateForwardingToBeDifferent' => 'Kendi numaranıza yönlendirme ayarlayamazsınız',

@@ -20,7 +20,9 @@
 
 namespace MikoPBX\Core\Asterisk\Configs;
 
+use MikoPBX\Common\Library\DialplanEntityIdentity;
 use MikoPBX\Common\Models\ExternalPhones;
+use MikoPBX\Core\System\SystemMessages;
 
 /**
  * Class ExternalPhonesConf
@@ -46,12 +48,43 @@ class ExternalPhonesConf extends AsteriskConfigClass
 
         foreach ($ext_phones as $ext_phone) {
             $ext_data[] = [
+                'id'         => $ext_phone->id,
                 'extension'  => $ext_phone->extension,
                 'dialstring' => $ext_phone->dialstring,
             ];
         }
 
-        $this->arrExternalPhones = $ext_data;
+        $this->arrExternalPhones = self::configSafeExternalPhones($ext_data);
+    }
+
+    /**
+     * Keeps the external phones whose dial string can be written into a dialplan line, with the string trimmed.
+     *
+     * The dial string is the value of Set() and the exten argument of Goto() of the internal context, so a
+     * stored value that is not a plain string of allowed characters is not generated: the mobile number of
+     * the employee is not reachable through its internal number until the value is corrected.
+     *
+     * @param array<int, array<string, mixed>> $phones Stored phones.
+     * @return array<int, array<string, mixed>> The phones to generate, `dialstring` trimmed.
+     */
+    public static function configSafeExternalPhones(array $phones): array
+    {
+        foreach ($phones as $key => $phone) {
+            $dialstring = DialplanEntityIdentity::configSafeDialstring($phone['dialstring'] ?? null);
+            if ($dialstring !== null) {
+                $phones[$key]['dialstring'] = $dialstring;
+                continue;
+            }
+
+            SystemMessages::sysLogMsg(
+                __CLASS__,
+                'Skipped external phone with an invalid dial string: ' . (int)$phone['id'],
+                LOG_WARNING
+            );
+            unset($phones[$key]);
+        }
+
+        return $phones;
     }
 
     /**

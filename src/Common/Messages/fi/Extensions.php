@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'Tilan päivitys',
     'ex_UserPhotography' => 'Työntekijän kuva',
     'ex_Username' => 'Käyttäjän koko nimi',
+    'ex_ValidateDialstringPattern' => 'Valintamerkkijono voi sisältää vain numeroita, latinalaisia kirjaimia ja merkkejä + * # / . _ -. Enimmäispituus on 255 merkkiä.',
     'ex_ValidateEmailEmpty' => 'Todennäköisesti sähköpostiosoite on syötetty väärin',
     'ex_ValidateExtensionNumber' => 'Alanumerossa saa olla vain numeroita',
     'ex_ValidateForwardingToBeDifferent' => 'Et voi määrittää edelleenlähetystä omaan numeroosi',

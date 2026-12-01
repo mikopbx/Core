@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'Оновлення статусу',
     'ex_UserPhotography' => 'Фотографія співробітника',
     'ex_Username' => 'ПІБ користувача',
+    'ex_ValidateDialstringPattern' => 'Рядок набору може містити лише цифри, латинські літери та знаки + * # / . _ -. Максимальна довжина — 255 символів.',
     'ex_ValidateEmailEmpty' => 'Ймовірно email адреса введена некоректно',
     'ex_ValidateExtensionNumber' => 'Внутрішній номер повинен складатися тільки з чисел',
     'ex_ValidateForwardingToBeDifferent' => 'Не можна налаштовувати переадресацію на свій же номер',

@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'Status update',
     'ex_UserPhotography' => 'Medewerker foto',
     'ex_Username' => 'Gebruikersnaam',
+    'ex_ValidateDialstringPattern' => 'De kiestreeks mag alleen cijfers, Latijnse letters en de tekens + * # / . _ - bevatten. De maximale lengte is 255 tekens.',
     'ex_ValidateEmailEmpty' => 'Mogelijk is het e-mailadres verkeerd ingevoerd',
     'ex_ValidateExtensionNumber' => 'Toestelnummer mag alleen cijfers bevatten',
     'ex_ValidateForwardingToBeDifferent' => 'U kunt geen doorschakeling naar uw eigen nummer instellen',

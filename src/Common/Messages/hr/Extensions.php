@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'Ažuriranje statusa',
     'ex_UserPhotography' => 'Fotografija zaposlenika',
     'ex_Username' => 'Puno ime korisnika',
+    'ex_ValidateDialstringPattern' => 'Niz za biranje smije sadržavati samo znamenke, latinična slova i znakove + * # / . _ -. Maksimalna duljina je 255 znakova.',
     'ex_ValidateEmailEmpty' => 'Vjerojatno je adresa e-pošte pogrešno unesena',
     'ex_ValidateExtensionNumber' => 'Interni broj mora se sastojati samo od brojeva',
     'ex_ValidateForwardingToBeDifferent' => 'Ne možete postaviti prosljeđivanje na vlastiti broj',

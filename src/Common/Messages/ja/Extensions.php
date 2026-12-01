@@ -131,6 +131,7 @@ return [
     'ex_UpdateStatus' => 'ステータス更新',
     'ex_UserPhotography' => '社員写真',
     'ex_Username' => 'ユーザーの氏名',
+    'ex_ValidateDialstringPattern' => 'ダイヤル文字列には、数字、ラテン文字、記号 + * # / . _ - のみを使用できます。最大長は255文字です。',
     'ex_ValidateEmailEmpty' => 'おそらくメールアドレスが間違って入力されています',
     'ex_ValidateExtensionNumber' => '内線番号には番号のみを含める必要があります',
     'ex_ValidateForwardingToBeDifferent' => '自分の番号への着信転送を設定することはできません',
