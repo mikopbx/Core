@@ -42,7 +42,9 @@ class CreateRowTransfer
      * @param WorkerCallEvents $worker The worker instance.
      * @param string $action The action type.
      * @param array $data The event data.
-     * @param array|null $calls_data The call data.
+     * @param array|null $calls_data The open transfer=1 rows of the hanging-up channel when the
+     *                                 caller has looked them up already (ActionHangupChan); null to
+     *                                 look them up here.
      * @throws \Exception
      */
     public static function execute(WorkerCallEvents $worker, string $action, array $data, ?array $calls_data = null): void
@@ -52,18 +54,19 @@ class CreateRowTransfer
         }
         $worker->checkChanHangupTransfer[$data['agi_channel']] = $action;
         self::initCallsData($data, $calls_data);
-        if ($action === 'hangup_chan' && self::isUnansweredTransferLeg($calls_data)) {
-            // The transferer hung up while the destination still rings: Asterisk connects the
-            // transferee to the ringing leg, but nobody talks yet. The conversation is billed
-            // from the real answer (TransferLegAnsweredAfterTransfererLeft), or not at all.
-            return;
-        }
-        if (count($calls_data) === 2) {
-            // Normal transfer.
-            self::fillRedirectCdrData($worker, $action, $data, $calls_data);
-        } elseif (self::isFailRedirect($calls_data)) {
-            // Failed transfer.
-            self::fillFailRedirectCdrData($worker, $data, $calls_data);
+        $rows = $calls_data ?? [];
+        switch (TransferHangupRowPolicy::resolve($rows)) {
+            case TransferHangupRowPolicy::SKIP_UNANSWERED:
+                // Nothing has been transferred yet: a leg still rings. The conversation is billed
+                // from the real answer (TransferLegAnsweredAfterTransfererLeft), or not at all (#1100).
+                return;
+            case TransferHangupRowPolicy::REDIRECT:
+                // Completed transfer.
+                self::fillRedirectCdrData($worker, $action, $data, $rows);
+                return;
+            case TransferHangupRowPolicy::FAIL_REDIRECT:
+                // Failed transfer.
+                self::fillFailRedirectCdrData($worker, $data, $rows);
         }
     }
 
@@ -210,36 +213,6 @@ class CreateRowTransfer
                 break;
             }
         }
-    }
-
-    /**
-     * Whether the transferer's two rows are its conversation and a destination leg that has
-     * not answered (the conversation itself is always answered).
-     *
-     * @param array $calls_data The call data.
-     */
-    private static function isUnansweredTransferLeg(array $calls_data): bool
-    {
-        if (count($calls_data) !== 2) {
-            return false;
-        }
-        foreach ($calls_data as $row_data) {
-            if (empty($row_data['answer'])) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Checks if the transfer is failed.
-     *
-     * @param array $calls_data The call data.
-     * @return bool Whether the transfer is failed or not.
-     */
-    private static function isFailRedirect(array $calls_data): bool
-    {
-        return empty($calls_data[0]['answer']) && count($calls_data) === 1;
     }
 
     /**

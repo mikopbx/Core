@@ -80,6 +80,8 @@ bash tests/Calls/start.sh "" 30
 | 28 | originate-module-goto-A-to-B | As 07 through the same module-style context, A answers directly |
 | 29 | originate-interception-cid-name | CTI interception of a ringing call: `origCidName` names the caller, the AMI CallerID names the operator. Asserts the leg's `src_name`/`dst_name` do not swap the two |
 | 30 | originate-A-to-B-cid-name | click2call (07) with a CallerID name: asserts the leg's `src_name`/`dst_name` come from the answering phones' endpoint callerid |
+| 31 | call-A-to-B-blind-B-to-queue-A-hangs-up | Blind transfer by B into the ring-all queue, nobody answers, A hangs up while both agents ring: two `aNum->agent` NOANSWER rows and no `agent->agent` transfer row with a recording that never existed |
+| 32 | call-A-to-B-blind-B-to-queue-C-answers-C-attended-D-C-leaves | As 31 but C answers the queue (so C carries ISTRANSFER), consults D and hangs up while D rings: no `aNum->dNum` transfer row billed from C's hangup time with a `transfer_*` recording |
 
 Test 09 registers `offNum` on the PBX for the duration of the call with `Scripts/hung-phone.php`: a
 contact that answers OPTIONS but never an INVITE (a phone that lost its network after registering). Any
