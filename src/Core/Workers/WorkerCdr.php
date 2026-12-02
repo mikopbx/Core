@@ -21,12 +21,12 @@ namespace MikoPBX\Core\Workers;
 
 require_once 'Globals.php';
 
-use MikoPBX\Common\Models\{Extensions, ModelsBase, PbxSettings, Users};
+use MikoPBX\Common\Models\{Extensions, ModelsBase, PbxSettings, RecordingStorage, Users};
 use MikoPBX\Core\System\{BeanstalkClient, Directories, SystemMessages, Util};
 use MikoPBX\Common\Providers\CDRDatabaseProvider;
 use MikoPBX\Common\Providers\DatabaseProviderBase;
 use MikoPBX\Common\Providers\ManagedCacheProvider;
-use MikoPBX\Core\Workers\Libs\WorkerCdr\ConversionTaskWriter;
+use MikoPBX\Core\Workers\Libs\WorkerCdr\{ConversionTaskWriter, RecordingPathPolicy};
 use Phalcon\Di\Di;
 
 /**
@@ -343,17 +343,10 @@ class WorkerCdr extends WorkerBase
             $disposition = ($dialstatus === 'ANSWERED') ? $disposition : $dialstatus;
         }
 
-        // If recordingfile is set but neither the converted .webm nor any source format exists,
-        // try to retrieve the recording path from another CDR row for this call leg.
-        $basePath = Util::trimExtensionForFile($row['recordingfile']);
-        $sourceExists = file_exists($basePath . '.wav48')
-            || file_exists($basePath . '.wav16')
-            || file_exists($basePath . '.wav');
-        if (
-            !empty($row['recordingfile'])
-            && !file_exists($row['recordingfile'])
-            && !$sourceExists
-        ) {
+        // If recordingfile is set but no audio is behind it (neither the converted file nor a
+        // source with audio, and no S3 copy), try to retrieve the recording path from another CDR
+        // row for this call leg. A path left with nothing behind it is dropped right after.
+        if (!empty($row['recordingfile']) && !$this->rowHasRecording((string)$row['recordingfile'])) {
             if (strpos((string)$row['dst_chan'], 'MeetMe:') === 0) {
                 // Conference leg: every participant is named after its own UNIQUEID, but only
                 // one file is actually written to disk. Pick the sibling whose file really
@@ -407,6 +400,13 @@ class WorkerCdr extends WorkerBase
                     $row['recordingfile'] = $recordingfile;
                 }
             }
+
+            // Nothing to recover: the path references a recording that never existed (a phantom
+            // transfer row, a MixMonitor that could not attach to a dying channel). Drop it so the
+            // conversion worker and ModuleSpeechRecognize do not wait for a file that will not appear.
+            if (empty($row['recordingfile']) || !$this->rowHasRecording((string)$row['recordingfile'])) {
+                $row['recordingfile'] = '';
+            }
         }
 
         // Return the updated disposition and row
@@ -414,8 +414,9 @@ class WorkerCdr extends WorkerBase
     }
 
     /**
-     * Validates billable seconds and manages recording files.
-     * If the billable seconds is less or equal to zero, no recording file can exist. Otherwise, it triggers a process to convert the recording file to mp3.
+     * Manages the recording file of a finalized row: publishes a conversion task and points
+     * recordingfile at the .webm it will produce. A path with no audio behind it (absent or
+     * header-only sources, no S3 copy) is dropped instead: no task, no dangling reference.
      *
      * @param int $billsec The billable seconds of the call.
      * @param array $row The array containing the call details.
@@ -425,6 +426,10 @@ class WorkerCdr extends WorkerBase
     private function checkBillsecMakeRecFile(int $billsec, array $row): array
     {
         if (!empty(trim($row['recordingfile']))) {
+            if (!$this->rowHasRecording((string)$row['recordingfile'])) {
+                $row['recordingfile'] = '';
+                return [$row, $billsec];
+            }
             $p_info = pathinfo($row['recordingfile']);
 
             // Validate filename — empty basename means a bug in MixMonitor call
@@ -487,6 +492,22 @@ class WorkerCdr extends WorkerBase
             $row['recordingfile'] = '';
         }
         return [$row, $billsec];
+    }
+
+    /**
+     * Whether the row's recording path has any audio behind it, see RecordingPathPolicy.
+     * File sizes and the S3 offload record are read here so the policy itself stays pure.
+     */
+    private function rowHasRecording(string $path): bool
+    {
+        return RecordingPathPolicy::hasRecording(
+            $path,
+            static fn(string $file): int|false => is_file($file) ? filesize($file) : false,
+            static function (string $file): bool {
+                $storageRecord = RecordingStorage::findByPath($file);
+                return $storageRecord !== null && $storageRecord->isInS3();
+            }
+        );
     }
 
     /**
