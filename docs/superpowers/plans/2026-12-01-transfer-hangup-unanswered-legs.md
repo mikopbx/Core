@@ -124,7 +124,7 @@ review: the second `-WS` contact is only generated when certificates exist (`Int
 - Modify `src/Core/Workers/Libs/WorkerCallEvents/CreateRowTransfer.php`: dispatch through the policy; delete
   `isUnansweredTransferLeg()` and `isFailRedirect()`.
 - Create `tests/Unit/Core/Workers/Libs/WorkerCallEvents/TransferHangupRowPolicyTest.php`.
-- Verify on the stand with `/tmp/replay-transfer/replay-transfer-hangup.php` (already on `mpbx`).
+- Verify on the stand by replaying the production events into `asterisk-cel` (tooling recreated in Task 4).
 - Follow-up (separate PR): `WorkerCdr` dangling `recordingfile` guard — see "Follow-ups".
 
 ---
@@ -394,10 +394,108 @@ changes. Do **not** use `live-repro.php` for this task.
 
 **Stand:** `ssh serber@boffart.miko.ru` (`mpbx`, MikoPBX `2026.10.17`, Asterisk 22.12, beanstalkd `127.0.0.1:4229`,
 AMI `phpagi/phpagi` from localhost). Any process may be restarted there (owner's permission), but follow
-"Stand rules". Artifacts already present: `/tmp/replay-transfer/replay-transfer-hangup.php`,
-`/tmp/replay-transfer/replay-1796022243.119.jsonl` (67 decoded events, production order, fields `ts`/`ctx`/`chan`
-plus the event). The replay script re-encodes each event as `{"EventName":"USER_DEFINED","AppData":"<base64 JSON>"}`
-into tube `asterisk-cel` with `--speed` time compression.
+"Stand rules". The replay tooling is **not** kept on the stand; recreate it in a fresh working dir:
+
+```bash
+mkdir -p /tmp/replay-transfer && cd /tmp/replay-transfer
+```
+
+**1. Extract the events.** Decode the `CdrConnector` `UserEvent` payloads (base64 in `CELGenUserEvent` /
+`UserEvent` lines) of the target linkedid from `asterisk/verbose*`, in log order. Pick the rotated files that
+cover the call date (for `mikopbx-1796022243.119`, 2026-11-30, that was `verbose.0` + `verbose`):
+
+```bash
+cd /storage/usbdisk1/mikopbx/log/asterisk
+{ cat verbose.0 verbose; } | grep -E 'AgiData:[A-Za-z0-9+/=]{40,}' | php -r '
+$target = "mikopbx-1796022243.119";
+while (($l = fgets(STDIN)) !== false) {
+    if (!preg_match("/^\[([^]]+)\].*Executing \[([^]]+)\] (UserEvent|CELGenUserEvent)\(\"([^\"]+)\", \"(?:CdrConnector,)?AgiData:([A-Za-z0-9+\/=]+)\"/", $l, $m)) continue;
+    $j = json_decode(base64_decode($m[5]), true);
+    if (!is_array($j) || ($j["linkedid"] ?? "") !== $target || $m[3] !== "UserEvent") continue;
+    $o = ["ts" => $m[1], "ctx" => $m[2], "chan" => $m[4]];
+    foreach ($j as $k => $v) { $o[$k] = $v; }
+    echo json_encode($o, JSON_UNESCAPED_SLASHES), PHP_EOL;
+}' > /tmp/replay-transfer/replay-1796022243.119.jsonl
+wc -l /tmp/replay-transfer/replay-1796022243.119.jsonl   # 67 for this call
+```
+
+**2. The replay script** (`/tmp/replay-transfer/replay-transfer-hangup.php`). It re-encodes each event exactly
+as `extensions.lua` does — `base64(JSON)` in `AppData` of a `USER_DEFINED` CEL record, the body `cel_beanstalkd`
+puts on tube `asterisk-cel` — preserving production order with `--speed` time compression:
+
+```php
+<?php
+declare(strict_types=1);
+const TUBE = 'asterisk-cel';
+$options = [];
+$file = null;
+// Parse options anywhere on the command line (getopt() would stop at the filename, silently
+// dropping --dry/--speed/--map placed after it). --dry must never open a socket.
+$args = array_slice($argv, 1);
+for ($i = 0, $n = count($args); $i < $n; $i++) {
+    $a = $args[$i];
+    if ($a === '--dry') { $options['dry'] = true; continue; }
+    if (str_starts_with($a, '--')) {
+        $eq = strpos($a, '=');
+        $name = substr($a, 2, $eq === false ? strlen($a) - 2 : $eq - 2);
+        $val = $eq === false ? ($args[++$i] ?? '') : substr($a, $eq + 1);
+        $options[$name][] = $val;
+        continue;
+    }
+    $file = $a;
+}
+if ($file === null || !is_file($file)) {
+    fwrite(STDERR, "usage: php replay-transfer-hangup.php <events.jsonl> [--dry] [--speed=N] [--map FROM=TO]... [--from=TS] (options may follow the filename)\n");
+    exit(1);
+}
+$map = [];
+foreach ($options['map'] ?? [] as $pair) { [$from, $to] = explode('=', $pair, 2); $map[$from] = $to; }
+$speed = (float)($options['speed'][0] ?? 0.05);
+$dry = isset($options['dry']);
+$host = $options['host'][0] ?? '127.0.0.1';
+$port = (int)($options['port'][0] ?? 4229);
+$fromTs = $options['from'][0] ?? null;
+$events = [];
+foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
+    $e = json_decode($line, true);
+    if (is_array($e)) { $events[] = $e; }
+}
+if ($fromTs !== null) {
+    $events = array_values(array_filter($events, static fn(array $e): bool => ($e['ts'] ?? '') >= $fromTs));
+}
+$remap = static function (string $value) use ($map): string {
+    foreach ($map as $from => $to) { $value = str_replace($from, $to, $value); }
+    return $value;
+};
+$sock = null;
+if (!$dry) {
+    $sock = stream_socket_client("tcp://$host:$port", $errno, $errstr, 5);
+    if ($sock === false) { fwrite(STDERR, "beanstalkd connect failed: $errstr\n"); exit(1); }
+    fwrite($sock, "use " . TUBE . "\r\n");
+    fread($sock, 1024);
+}
+$prevTs = null; $n = 0;
+foreach ($events as $e) {
+    $ts = $e['ts'] ?? ''; $chan = $e['chan'] ?? '';
+    unset($e['ts'], $e['ctx'], $e['chan']);
+    foreach ($e as $k => $v) { if (is_string($v)) { $e[$k] = $remap($v); } }
+    $action = ($e['action'] ?? '') . (isset($e['action_extra']) ? '/' . $e['action_extra'] : '');
+    if ($prevTs !== null && $ts !== '') {
+        $gap = strtotime($ts) - strtotime($prevTs);
+        if ($gap > 0) { usleep((int)(min($gap, 70) * 1_000_000 * $speed)); }
+    }
+    $prevTs = $ts !== '' ? $ts : $prevTs;
+    $json = json_encode($e, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $body = json_encode(['EventName' => 'USER_DEFINED', 'AppData' => base64_encode($json)], JSON_UNESCAPED_SLASHES);
+    printf("%s %-24s %-62s %s\n", $ts, $action, $remap($chan), $dry ? '' : '-> ' . TUBE);
+    if (!$dry) { fwrite($sock, "put 1 0 60 " . strlen($body) . "\r\n$body\r\n"); fread($sock, 1024); }
+    $n++;
+}
+fwrite(STDERR, "sent=$n dry=" . ($dry ? '1' : '0') . "\n");
+```
+
+A plain replay needs no live channels and no dialplan changes; do **not** recreate `live-repro.php` (the
+live-channel variant) for this task — it is what triggered the `pbx_lua` deadlock when misused.
 
 - [x] **Step 1: Baseline (unpatched worker).** Record the next `cdr_general.id` and a full dump of the
   replay linkedid:
