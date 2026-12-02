@@ -81,6 +81,8 @@ final class IncomingRouteDidGuardTest extends TestCase
             'no number' => ['', ExtensionsConf::ALL_EXTENSION],
             'null number' => [null, ExtensionsConf::ALL_EXTENSION],
             'zero, as it has always been generated' => ['0', ExtensionsConf::ALL_EXTENSION],
+            'zero with spaces around it never stood for any number' => [' 0 ', '0'],
+            'zero with a tab kept after it never stood for any number' => ["0\t", '0'],
             'DID' => ['4951234567', '4951234567'],
             'number with spaces around it' => [' 4951234567 ', '4951234567'],
             'line break kept around a section name' => ["\n[outgoing]", '[outgoing]'],

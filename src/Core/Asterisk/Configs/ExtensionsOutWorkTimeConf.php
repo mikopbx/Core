@@ -282,19 +282,21 @@ class ExtensionsOutWorkTimeConf extends AsteriskConfigClass
      * a stored number cannot start another line of the file.
      *
      * A route without a number stands for any number and, as it has always been generated, so
-     * does a route with the number "0".
+     * does a route with the number "0". The decision is taken on the stored value: a number that
+     * becomes "0" only when trimmed, such as " 0 ", is written as that number.
      *
      * @param mixed $number Stored DID of the incoming route.
      * @return string|null The exten, or null when the number is not a DID or a pattern.
      */
     public static function getRestrictionExtens(mixed $number): ?string
     {
+        $isAnyNumber = empty($number);
         $number = DialplanEntityIdentity::configSafeRouteNumber($number);
         if ($number === null) {
             return null;
         }
 
-        return empty($number) ? ExtensionsConf::ALL_EXTENSION : $number;
+        return $isAnyNumber ? ExtensionsConf::ALL_EXTENSION : $number;
     }
 
     /**
