@@ -26,6 +26,7 @@ use MikoPBX\Common\Handlers\CriticalErrorsHandler;
 use MikoPBX\Common\Providers\PBXConfModulesProvider;
 use MikoPBX\Common\Providers\RedisClientProvider;
 use MikoPBX\Core\System\System;
+use MikoPBX\Common\Models\PbxExtensionModules;
 use MikoPBX\Common\Models\PbxSettings;
 use MikoPBX\Core\Asterisk\AmiSessionWatchdog;
 use MikoPBX\Core\Asterisk\AsteriskManager;
@@ -51,11 +52,13 @@ use MikoPBX\Core\Workers\WorkerSipDnsResolver;
 use MikoPBX\Core\Workers\WorkerSoundFilesInit;
 use MikoPBX\Core\Workers\WorkerWav2Webm;
 use MikoPBX\Common\Models\StorageSettings;
+use MikoPBX\Modules\Config\ConfigClass;
 use MikoPBX\Modules\Config\SystemConfigInterface;
 use MikoPBX\Modules\PbxExtensionState;
 use MikoPBX\Modules\PbxExtensionUtils;
 use MikoPBX\PBXCoreREST\Lib\Modules\Supervision\StaleOperationReaper;
 use MikoPBX\PBXCoreREST\Workers\WorkerApiCommands;
+use Phalcon\Di\Di;
 use RuntimeException;
 use Throwable;
 
@@ -347,6 +350,25 @@ class WorkerSafeScriptsCore extends WorkerBase
     private int $lastAmiSessionWatchdogTime = 0;
 
     /**
+     * Enabled-module uniqids the pbxConfModules provider was built from, sorted.
+     * null until first observed — the provider is built lazily from the same live
+     * DB read, so the first observation only records the baseline.
+     *
+     * @var array<int, string>|null
+     */
+    private ?array $providerModuleIds = null;
+
+    /**
+     * Workers of modules that left the enabled set and still have to be killed,
+     * keyed by worker class name, valued by the owning module uniqid (so the entry can
+     * be cancelled if that module is re-enabled). Survives a failed kill so the next
+     * cycle retries.
+     *
+     * @var array<string, string>
+     */
+    private array $pendingModuleReap = [];
+
+    /**
      * Initialize the singleton instance
      * This is called after construction to set up the instance
      */
@@ -479,6 +501,280 @@ class WorkerSafeScriptsCore extends WorkerBase
     }
 
     /**
+     * Rebuilds the module config provider when the enabled-module set drifted.
+     *
+     * Reconciliation of the two directions is asymmetric otherwise. A disabled
+     * module's workers are reaped every cycle by {@see isDisabledModuleWorker()},
+     * which reads live state — so the disable direction self-heals even with a stale
+     * provider. The enable direction has no such guard: pbxConfModules is a shared
+     * service built once per process, so a module missing from it can only appear
+     * through recreateModulesProvider() or a process restart. That left enable
+     * correctness hanging entirely on a delivered restart notification, which is
+     * lost when the module-state hash collapses (a disable/enable pair inside one
+     * reload window), when the baseline is seeded during boot, or when a soft
+     * restart does not take effect while the baseline already advanced.
+     *
+     * Comparing live state against the set the provider was built from closes all of
+     * those at once, in-process, without bouncing any worker.
+     *
+     * Module DB connections are deliberately NOT recreated here: their registration
+     * is filesystem-driven (every module on disk gets a service, enabled or not) and
+     * ModulesDBConnectionsProvider::register() attaches an additional 'db' transaction
+     * listener on each call without detaching the previous one — repeating it from a
+     * 5s loop would accumulate listeners. A newly installed module still gets its
+     * connections through the install pipeline's worker restart.
+     *
+     * @return void
+     */
+    private function refreshModuleProviderIfStale(): void
+    {
+        try {
+            $enabledIds = $this->readEnabledModuleIds();
+
+            // Leftovers from a previous cycle whose kill failed. Kept apart from the
+            // snapshot on purpose: once the provider is rebuilt it no longer knows
+            // these workers, so this queue is the only place a retry can come from.
+            // Retried against the state just read, so a module re-enabled in the
+            // meantime gets its pending kills cancelled rather than its live workers
+            // killed.
+            $this->reapPendingModuleWorkers($enabledIds);
+
+            // Workers of modules leaving the enabled set must be collected from the
+            // provider BEFORE it is replaced: the new one no longer knows them, so
+            // they would drop out of prepareWorkersList() and escape the
+            // isDisabledModuleWorker() reaper, which only inspects listed workers.
+            // A normal disable kills them itself (disableModule() -> killByName()),
+            // but a disable whose workers survived would otherwise orphan them for good.
+
+            if ($this->providerModuleIds === null) {
+                // First observation: align the provider with live state once. It is
+                // NOT built from live state — getEnabledModulesArray() serves a list
+                // cached for an hour, which a raw DB write or a boot-time save (model
+                // events are off while booting) leaves stale. Recording the live set
+                // without this would make the snapshot disagree with what the provider
+                // actually holds, and a later disable would then look for the module's
+                // workers in a provider that never had them, leaving them orphaned.
+                // The stale provider may also still hold a module that is already
+                // disabled, whose workers it would have listed for the reaper.
+                $droppedIds = array_values(array_diff($this->readProviderModuleIds(), $enabledIds));
+                $orphanCandidates = $droppedIds === [] ? [] : $this->collectModuleWorkers($droppedIds);
+
+                $this->resetModuleProvider();
+                $this->providerModuleIds = $enabledIds;
+
+                $this->queueModuleWorkerReap($orphanCandidates, $enabledIds);
+                return;
+            }
+
+            if (!self::moduleSetDrifted($this->providerModuleIds, $enabledIds)) {
+                return;
+            }
+
+            $previous = $this->providerModuleIds;
+
+            $removedIds = array_values(array_diff($previous, $enabledIds));
+            $orphanCandidates = $removedIds === [] ? [] : $this->collectModuleWorkers($removedIds);
+
+            $this->rebuildModuleProvider($previous, $enabledIds);
+            $this->providerModuleIds = $enabledIds;
+
+            $this->queueModuleWorkerReap($orphanCandidates, $enabledIds);
+        } catch (Throwable $e) {
+            // Never let a cache/DB hiccup kill the monitoring loop. The snapshot is
+            // left untouched on failure so the next cycle retries.
+            $this->logModuleProviderFailure('Failed to refresh module config provider: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Worker classes the current (pre-rebuild) provider registers for the given modules.
+     *
+     * @param array<int, string> $moduleIds
+     * @return array<string, string> Worker class name => owning module uniqid
+     */
+    protected function collectModuleWorkers(array $moduleIds): array
+    {
+        $workers = [];
+        $hooked = PBXConfModulesProvider::hookModulesMethod(SystemConfigInterface::GET_MODULE_WORKERS);
+        foreach ($hooked as $moduleId => $moduleWorkers) {
+            if (!in_array((string)$moduleId, $moduleIds, true) || !is_array($moduleWorkers)) {
+                continue;
+            }
+            foreach ($moduleWorkers as $moduleWorker) {
+                if (!empty($moduleWorker['worker'])) {
+                    $workers[(string)$moduleWorker['worker']] = (string)$moduleId;
+                }
+            }
+        }
+
+        return $workers;
+    }
+
+    /**
+     * Uniqids of the modules the current provider holds.
+     *
+     * Read from the provider itself rather than the DB: on the first cycle it may
+     * still be the stale one built from the hour-long cached list.
+     *
+     * @return array<int, string>
+     */
+    protected function readProviderModuleIds(): array
+    {
+        $ids = [];
+        foreach (Di::getDefault()->getShared(PBXConfModulesProvider::SERVICE_NAME) as $configClassObj) {
+            // isset(): the typed property has no default and stays uninitialised for a
+            // config class outside the Modules\<UniqueID>\ namespace convention.
+            if ($configClassObj instanceof ConfigClass && isset($configClassObj->moduleUniqueId)) {
+                $ids[] = (string)$configClassObj->moduleUniqueId;
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * Queues workers of modules that left the enabled set and tries to kill them now.
+     *
+     * @param array<string, string> $workers Worker class name => owning module uniqid
+     * @param array<int, string> $enabledIds Live enabled set
+     * @return void
+     */
+    private function queueModuleWorkerReap(array $workers, array $enabledIds): void
+    {
+        foreach ($workers as $worker => $moduleId) {
+            $this->pendingModuleReap[$worker] = $moduleId;
+        }
+        $this->reapPendingModuleWorkers($enabledIds);
+    }
+
+    /**
+     * Kills queued workers, mirroring the reaping the main loop does for listed
+     * workers of disabled modules. A worker is dropped from the queue once it is
+     * gone; one whose kill fails stays queued and is retried on the next cycle.
+     * Entries of a module that is enabled again are cancelled, not executed: by
+     * then the worker is legitimate and killing it would interrupt a live module.
+     *
+     * @param array<int, string> $enabledIds Live enabled set
+     * @return void
+     */
+    private function reapPendingModuleWorkers(array $enabledIds): void
+    {
+        foreach ($this->pendingModuleReap as $worker => $moduleId) {
+            if (in_array($moduleId, $enabledIds, true)) {
+                // Re-enabled since it was queued: the worker is legitimate again.
+                unset($this->pendingModuleReap[$worker]);
+                continue;
+            }
+            try {
+                $this->reapModuleWorker($worker);
+                unset($this->pendingModuleReap[$worker]);
+            } catch (Throwable $e) {
+                $this->logModuleProviderFailure(
+                    "Failed to reap worker of module dropped from the enabled set {$worker}: " . $e->getMessage()
+                );
+            }
+        }
+    }
+
+    /**
+     * Kills one worker of a module that left the enabled set, if it is still running.
+     *
+     * @param string $worker Worker class name
+     * @return void
+     */
+    protected function reapModuleWorker(string $worker): void
+    {
+        if (Processes::getPidOfProcess($worker) === '') {
+            return;
+        }
+        Processes::killByName($worker);
+        SystemMessages::sysLogMsg(
+            __CLASS__,
+            "Reaped worker of module dropped from the enabled set: {$worker}",
+            LOG_WARNING
+        );
+    }
+
+    /**
+     * Logs a failed provider refresh. Separate seam so the reconciliation logic can be
+     * exercised without a DI container.
+     *
+     * @param string $message
+     * @return void
+     */
+    protected function logModuleProviderFailure(string $message): void
+    {
+        SystemMessages::sysLogMsg(__CLASS__, $message, LOG_WARNING);
+    }
+
+    /**
+     * Sorted uniqids of the currently enabled modules, read straight from the DB.
+     *
+     * @return array<int, string>
+     */
+    protected function readEnabledModuleIds(): array
+    {
+        $ids = array_column(PbxExtensionModules::getEnabledModulesArray(false), 'uniqid');
+        $ids = array_map('strval', $ids);
+        sort($ids);
+
+        return $ids;
+    }
+
+    /**
+     * Drops the module model cache and re-registers the shared module config provider.
+     *
+     * The cache drop is load-bearing: a raw SQL write, or a save performed while
+     * booting, fires no invalidation, and getEnabledModulesArray() caches for an hour
+     * — without it the provider could be rebuilt from the very list it must replace.
+     * The provider itself is built lazily on its next use, i.e. from the DB.
+     *
+     * @return void
+     */
+    protected function resetModuleProvider(): void
+    {
+        PbxExtensionModules::clearCache(PbxExtensionModules::class);
+        PBXConfModulesProvider::recreateModulesProvider();
+    }
+
+    /**
+     * Rebuilds the module config provider after the enabled set drifted, and logs it.
+     *
+     * @param array<int, string> $previous Set the provider was built from
+     * @param array<int, string> $current Current live set
+     * @return void
+     */
+    protected function rebuildModuleProvider(array $previous, array $current): void
+    {
+        $this->resetModuleProvider();
+
+        SystemMessages::sysLogMsg(
+            __CLASS__,
+            sprintf(
+                'Enabled module set changed (%s -> %s); rebuilt module config provider in-process',
+                implode(',', $previous) === '' ? '-' : implode(',', $previous),
+                implode(',', $current) === '' ? '-' : implode(',', $current)
+            ),
+            LOG_NOTICE
+        );
+    }
+
+    /**
+     * Whether the provider's module set differs from the live one.
+     *
+     * A null snapshot means "not observed yet", not "no modules": rebuilding on the
+     * first cycle would discard a provider that was just built from the same state.
+     *
+     * @param array<int, string>|null $providerModuleIds Set the provider was built from
+     * @param array<int, string> $enabledIds Current live set
+     * @return bool
+     */
+    public static function moduleSetDrifted(?array $providerModuleIds, array $enabledIds): bool
+    {
+        return $providerModuleIds !== null && $providerModuleIds !== $enabledIds;
+    }
+
+    /**
      * Executes tasks in parallel using PHP Fibers
      *
      * @param array<callable> $tasks Array of callables to execute
@@ -519,7 +815,8 @@ class WorkerSafeScriptsCore extends WorkerBase
      */
     public function restart(bool $softRestart = false): void
     {
-        // Get all workers that need to be restarted
+        // Get all workers that need to be restarted, from the current module set
+        $this->refreshModuleProviderIfStale();
         $arrWorkers = $this->prepareWorkersList();
         
         // Add WorkerSafeScriptsCore itself to the restart list
@@ -718,6 +1015,10 @@ class WorkerSafeScriptsCore extends WorkerBase
             // Inspect server-side AMI queues outside the worker Fiber pool so
             // failures cannot stall worker supervision.
             $this->maybeCheckAmiSessions();
+
+            // Pick up modules enabled since the provider was built, so an enable is
+            // reconciled even when no restart notification arrived.
+            $this->refreshModuleProviderIfStale();
 
             // Prepare the list of workers to be started.
             $arrWorkers = $this->prepareWorkersList();

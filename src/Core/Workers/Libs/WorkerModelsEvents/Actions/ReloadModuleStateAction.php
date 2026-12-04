@@ -138,9 +138,15 @@ class ReloadModuleStateAction implements ReloadActionInterface
         // Check if modules state has changed before refreshing worker supervision
         $modulesStateCache = new ModulesStateCache();
 
-        // Get current and cached hashes for comparison
+        // Get current and cached state for comparison. The live hash alone is not
+        // enough: it is recomputed from the DB at execution time, so a disable/enable
+        // pair committed inside one reload window collapses to the original hash and
+        // both edges vanish. The event payload is compared against the per-module
+        // baseline as well, which recovers them.
         $cachedHash = $modulesStateCache->getCachedStateHash();
-        $currentHash = $modulesStateCache->calculateCurrentStateHash();
+        $cachedStates = $modulesStateCache->getCachedModuleStates();
+        $currentStates = $modulesStateCache->calculateCurrentModuleStates();
+        $currentHash = $modulesStateCache->hashOfModuleStates($currentStates);
 
         // A missing baseline (null) is ambiguous and must NOT be treated as
         // "no change". The baseline lives in the volatile ManagedCache (Redis
@@ -177,17 +183,32 @@ class ReloadModuleStateAction implements ReloadActionInterface
             return;
         }
 
-        // Check if state actually changed
-        if ($cachedHash !== $currentHash) {
-            SystemMessages::sysLogMsg(
-                __CLASS__,
-                sprintf(
-                    'Modules state has changed (old: %s, new: %s), refreshing worker supervisor',
-                    $cachedHash,
-                    $currentHash
-                ),
-                LOG_INFO
-            );
+        // Check if state actually changed — either in aggregate, or for the module
+        // this event is about (an edge the aggregate hash cannot see).
+        $hashChanged = $cachedHash !== $currentHash;
+        $edgeChanged = self::moduleStateChangedAgainstBaseline($moduleRecord, $cachedStates);
+        if ($hashChanged || $edgeChanged) {
+            if ($hashChanged) {
+                SystemMessages::sysLogMsg(
+                    __CLASS__,
+                    sprintf(
+                        'Modules state has changed (old: %s, new: %s), refreshing worker supervisor',
+                        $cachedHash,
+                        $currentHash
+                    ),
+                    LOG_INFO
+                );
+            } else {
+                SystemMessages::sysLogMsg(
+                    __CLASS__,
+                    sprintf(
+                        'Module %s changed against the baseline while the aggregate hash stayed equal '
+                        . '(state oscillated inside the reload window), refreshing worker supervisor',
+                        (string)($moduleRecord['uniqid'] ?? '')
+                    ),
+                    LOG_INFO
+                );
+            }
 
             // Update cache with new state
             $modulesStateCache->updateCachedState();
@@ -199,6 +220,55 @@ class ReloadModuleStateAction implements ReloadActionInterface
                 LOG_DEBUG
             );
         }
+    }
+
+    /**
+     * Whether the module this event carries differs from the persisted baseline.
+     *
+     * The aggregate hash is level-triggered: it is recomputed from the live DB when
+     * the action runs, so any batch holding both edges of a disable/enable pair sees
+     * the original state and reports "no change" — even though the module's workers
+     * were killed in between. This compares the event's own snapshot (taken at save
+     * time) against the per-module baseline, which makes the individual edge visible.
+     *
+     * A null baseline map means "unknown" (no baseline, or one written by an older
+     * version as a bare hash), NOT "no modules": the caller must then rely on the
+     * aggregate hash and the missing-baseline branch instead of treating every module
+     * as newly appeared.
+     *
+     * @param array $moduleRecord Module configuration data carried by the event
+     * @param array|null $cachedStates Per-module baseline, or null when unavailable
+     * @return bool
+     */
+    public static function moduleStateChangedAgainstBaseline(array $moduleRecord, ?array $cachedStates): bool
+    {
+        if ($cachedStates === null) {
+            return false;
+        }
+
+        $moduleId = (string)($moduleRecord['uniqid'] ?? '');
+        if ($moduleId === '') {
+            // Deletion path: no module data, the aggregate hash covers it.
+            return false;
+        }
+
+        if (!array_key_exists($moduleId, $cachedStates)) {
+            // Absent from the baseline: only an enabled newcomer is an edge worth a
+            // refresh. A fresh install lands disabled and is picked up on enable.
+            return (string)($moduleRecord['disabled'] ?? '1') === '0';
+        }
+
+        $baseline = $cachedStates[$moduleId];
+        foreach (['disabled', 'version', 'developer'] as $field) {
+            if (!array_key_exists($field, $moduleRecord)) {
+                continue;
+            }
+            if ((string)$moduleRecord[$field] !== (string)($baseline[$field] ?? '')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
