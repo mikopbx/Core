@@ -147,6 +147,12 @@ abstract class CloudProvider
     /**
      * Updates the PBX settings with the provided key and data.
      *
+     * Used by the every-start overrides (Docker ENV, Proxmox files, cloud-init
+     * user-data). A successful save is mirrored into the PbxSettings Redis hash,
+     * because getValueByKey() serves an existing field from the cache and save()
+     * leaves it untouched — later boot stages would read the pre-provisioning
+     * value (issue #1437).
+     *
      * @param string $keyName The key name.
      * @param string|int|null $data The data to be stored.
      */
@@ -162,6 +168,7 @@ abstract class CloudProvider
         $message = "      |- Update PbxSettings - $keyName ... ";
         $this->publishMessage($message);
         if ($result) {
+            PbxSettings::setCachedValue($keyName, (string)$data);
             SystemMessages::teletypeEchoResult($message);
         } else {
             SystemMessages::teletypeEchoResult($message, SystemMessages::RESULT_FAILED);
