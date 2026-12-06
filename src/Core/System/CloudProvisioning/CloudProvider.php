@@ -489,8 +489,7 @@ abstract class CloudProvider
                 $command = "$sqlite3 $dbPath " . escapeshellarg($sql);
                 $res = Processes::mwExec($command, $out);
                 if ($res === 0) {
-                    $this->pbxSettingsCache[$key] = (string)$value;
-                    $this->changedPbxSettings[] = $key;
+                    $this->rememberDirectWrite($key, (string)$value);
                     $message = "      |- Update PbxSettings - $key ... ";
                     $this->publishMessage($message);
                     SystemMessages::teletypeEchoResult($message);
@@ -511,8 +510,7 @@ abstract class CloudProvider
             $command = "$sqlite3 $dbPath " . escapeshellarg($sql);
             $res = Processes::mwExec($command, $out);
             if ($res === 0) {
-                $this->pbxSettingsCache[$key] = (string)$value;
-                $this->changedPbxSettings[] = $key;
+                $this->rememberDirectWrite($key, (string)$value);
                 $message = "      |- Create PbxSettings - $key ... ";
                 $this->publishMessage($message);
                 SystemMessages::teletypeEchoResult($message);
@@ -525,6 +523,26 @@ abstract class CloudProvider
                 return false;
             }
         }
+    }
+
+    /**
+     * Records a setting written straight into SQLite and mirrors it into the Redis cache.
+     *
+     * getValueByKey() serves everything written through setValueByKey()/the ORM from the
+     * Redis hash; a direct UPDATE bypasses it, so the next boot stage would read the
+     * pre-provisioning value. On an LXC first start that meant SSHConf wrote an empty
+     * authorized_keys and the welcome banner reported SSH password auth as disabled,
+     * although the database held the key and the "enabled" flag (issue #1437).
+     *
+     * @param string $key The setting key
+     * @param string $value The value just written to SQLite
+     * @return void
+     */
+    private function rememberDirectWrite(string $key, string $value): void
+    {
+        $this->pbxSettingsCache[$key] = $value;
+        $this->changedPbxSettings[] = $key;
+        PbxSettings::setCachedValue($key, $value);
     }
 
     /**
