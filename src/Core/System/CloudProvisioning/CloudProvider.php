@@ -147,6 +147,12 @@ abstract class CloudProvider
     /**
      * Updates the PBX settings with the provided key and data.
      *
+     * Used by the every-start overrides (Docker ENV, Proxmox files, cloud-init
+     * user-data). A successful save is mirrored into the PbxSettings Redis hash,
+     * because getValueByKey() serves an existing field from the cache and save()
+     * leaves it untouched — later boot stages would read the pre-provisioning
+     * value (issue #1437).
+     *
      * @param string $keyName The key name.
      * @param string|int|null $data The data to be stored.
      */
@@ -162,6 +168,7 @@ abstract class CloudProvider
         $message = "      |- Update PbxSettings - $keyName ... ";
         $this->publishMessage($message);
         if ($result) {
+            PbxSettings::setCachedValue($keyName, (string)$data);
             SystemMessages::teletypeEchoResult($message);
         } else {
             SystemMessages::teletypeEchoResult($message, SystemMessages::RESULT_FAILED);
@@ -457,7 +464,8 @@ abstract class CloudProvider
 
     /**
      * Updates or inserts a PbxSettings value directly in SQLite database.
-     * Does not use Phalcon ORM or Redis cache.
+     * Does not use Phalcon ORM; a successful write is mirrored into the PbxSettings
+     * Redis hash so getValueByKey() sees it in the same boot (issue #1437).
      *
      * @param string $key The setting key
      * @param string|int|null $value The value to set
@@ -489,8 +497,7 @@ abstract class CloudProvider
                 $command = "$sqlite3 $dbPath " . escapeshellarg($sql);
                 $res = Processes::mwExec($command, $out);
                 if ($res === 0) {
-                    $this->pbxSettingsCache[$key] = (string)$value;
-                    $this->changedPbxSettings[] = $key;
+                    $this->rememberDirectWrite($key, (string)$value);
                     $message = "      |- Update PbxSettings - $key ... ";
                     $this->publishMessage($message);
                     SystemMessages::teletypeEchoResult($message);
@@ -511,8 +518,7 @@ abstract class CloudProvider
             $command = "$sqlite3 $dbPath " . escapeshellarg($sql);
             $res = Processes::mwExec($command, $out);
             if ($res === 0) {
-                $this->pbxSettingsCache[$key] = (string)$value;
-                $this->changedPbxSettings[] = $key;
+                $this->rememberDirectWrite($key, (string)$value);
                 $message = "      |- Create PbxSettings - $key ... ";
                 $this->publishMessage($message);
                 SystemMessages::teletypeEchoResult($message);
@@ -525,6 +531,26 @@ abstract class CloudProvider
                 return false;
             }
         }
+    }
+
+    /**
+     * Records a setting written straight into SQLite and mirrors it into the Redis cache.
+     *
+     * getValueByKey() serves everything written through setValueByKey()/the ORM from the
+     * Redis hash; a direct UPDATE bypasses it, so the next boot stage would read the
+     * pre-provisioning value. On an LXC first start that meant SSHConf wrote an empty
+     * authorized_keys and the welcome banner reported SSH password auth as disabled,
+     * although the database held the key and the "enabled" flag (issue #1437).
+     *
+     * @param string $key The setting key
+     * @param string $value The value just written to SQLite
+     * @return void
+     */
+    private function rememberDirectWrite(string $key, string $value): void
+    {
+        $this->pbxSettingsCache[$key] = $value;
+        $this->changedPbxSettings[] = $key;
+        PbxSettings::setCachedValue($key, $value);
     }
 
     /**
