@@ -23,8 +23,10 @@ namespace MikoPBX\Tests\Unit\Core\System\CloudProvisioning;
 use GuzzleHttp\Promise\FulfilledPromise;
 use GuzzleHttp\Promise\PromiseInterface;
 use MikoPBX\Common\Models\PbxSettings;
+use MikoPBX\Common\Providers\ManagedCacheProvider;
 use MikoPBX\Core\System\CloudProvisioning\CloudProvider;
 use MikoPBX\Tests\Unit\AbstractUnitTest;
+use Phalcon\Di\Di;
 
 /**
  * Issue #1437: provisioning writes PbxSettings straight into SQLite, and the following
@@ -39,6 +41,7 @@ final class CloudProviderSettingsCacheTest extends AbstractUnitTest
 {
     private const string TEST_KEY = PbxSettings::RTP_STUN_SERVER;
     private const string DB_PATH = '/cf/conf/mikopbx.db';
+    private const string CACHE_HASH = 'PbxSettings';
 
     private string $originalValue = '';
     private TestableCloudProvider $provider;
@@ -97,6 +100,31 @@ final class CloudProviderSettingsCacheTest extends AbstractUnitTest
             $multiline,
             PbxSettings::getValueByKey(self::TEST_KEY),
             'Multi-line values (SSH keys) must reach the cache verbatim.'
+        );
+    }
+
+    public function testDirectWriteDoesNotCreatePartialCacheHash(): void
+    {
+        $messages = [];
+        self::assertTrue(PbxSettings::setValueByKey(self::TEST_KEY, 'stale.example.org:3478', $messages));
+        $redis = Di::getDefault()->getShared(ManagedCacheProvider::SERVICE_NAME)->getAdapter();
+        $redis->select(ManagedCacheProvider::DATABASE_INDEX);
+        $redis->del(self::CACHE_HASH);
+
+        self::assertTrue($this->provider->writeDirect(self::TEST_KEY, 'fresh.example.org:3478'));
+
+        self::assertSame(
+            0,
+            (int)$redis->exists(self::CACHE_HASH),
+            'A direct write must not create the settings hash with a single field: '
+            . 'getAllPbxSettings() would take it for a complete cache.'
+        );
+        $all = PbxSettings::getAllPbxSettings();
+        self::assertSame('fresh.example.org:3478', $all[self::TEST_KEY]);
+        self::assertSame(
+            PbxSettings::getValueByKey(PbxSettings::PBX_NAME, false),
+            $all[PbxSettings::PBX_NAME],
+            'Other settings must be loaded from the database, not replaced by defaults.'
         );
     }
 }

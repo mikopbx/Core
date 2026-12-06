@@ -457,7 +457,8 @@ abstract class CloudProvider
 
     /**
      * Updates or inserts a PbxSettings value directly in SQLite database.
-     * Does not use Phalcon ORM or Redis cache.
+     * Does not use Phalcon ORM; a successful write is mirrored into the PbxSettings
+     * Redis hash so getValueByKey() sees it in the same boot (issue #1437).
      *
      * @param string $key The setting key
      * @param string|int|null $value The value to set
