@@ -214,13 +214,72 @@ class DnsConf extends SystemConfigClass
     }
 
     /**
-     * Restarts dnsmasq server
+     * Restarts the dnsmasq server.
+     *
+     * Monit is started only at the very end of the boot process, so "monit restart dnsmasq"
+     * silently does nothing while the system is booting. The daemon then keeps the
+     * nameservers it was started with before the network was configured (for example the
+     * public fallback on the first LXC boot), even though dnsmasq.conf already holds the
+     * servers received over DHCP. Restart the daemon directly in that window, or when
+     * Monit is not running at all, the same way start() launches it.
+     *
+     * @return bool True if the service is running after the restart.
      */
     public function reStart(): bool
     {
         $this->resolveConfGenerate();
         $this->generateMonitConf();
-        return $this->monitRestart();
+
+        if ($this->canRestartViaMonit()) {
+            return $this->monitRestart();
+        }
+        return $this->restartWithoutMonit();
+    }
+
+    /**
+     * Checks whether the daemon can be restarted through Monit.
+     *
+     * @return bool True when the boot process is finished and Monit is running.
+     */
+    protected function canRestartViaMonit(): bool
+    {
+        return !System::isBooting() && Processes::getPidOfProcess(MonitConf::PROC_NAME) !== '';
+    }
+
+    /**
+     * Restarts the dnsmasq daemon directly, without Monit.
+     *
+     * Terminates the current process and starts a new one with the freshly generated
+     * configuration, then waits for it to appear in the process list.
+     *
+     * @return bool True if the new process is running.
+     */
+    protected function restartWithoutMonit(): bool
+    {
+        if (Processes::isProcessRunning(self::PROC_NAME)) {
+            Processes::killByName(self::PROC_NAME);
+            // The new instance cannot bind port 53 until the old one releases it.
+            $timeout = 10;
+            while ($timeout > 0 && Processes::isProcessRunning(self::PROC_NAME)) {
+                sleep(1);
+                $timeout--;
+            }
+            if (Processes::isProcessRunning(self::PROC_NAME)) {
+                return false;
+            }
+        }
+
+        Processes::mwExecBg($this->startCommand);
+
+        $timeout = 20;
+        while ($timeout > 0) {
+            if (Processes::isProcessRunning(self::PROC_NAME)) {
+                return true;
+            }
+            sleep(1);
+            $timeout--;
+        }
+        return false;
     }
 
     /**

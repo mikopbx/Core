@@ -157,10 +157,6 @@ class Udhcpc extends Network
         if ('' !== $env_vars['dns']) {
             $named_dns = explode(' ', $env_vars['dns']);
         }
-        if ($is_inet === '1') {
-            $dnsConf = new DnsConf();
-            $dnsConf->reStart();
-        }
 
         // Save information to the database.
         $data = [
@@ -198,6 +194,14 @@ class Udhcpc extends Network
         );
         if (!empty($data)) {
             $this->updateDnsSettings($data, $env_vars['interface']);
+        }
+
+        // Restart DNS only after the DHCP servers are stored in the database: reStart()
+        // regenerates dnsmasq.conf from LanInterfaces, so an earlier restart would still
+        // use the previous (or default public) upstreams.
+        if ($is_inet === '1') {
+            $dnsConf = new DnsConf();
+            $dnsConf->reStart();
         }
 
         // Set MTU (skip when skipNetworkCommands is true)
@@ -352,6 +356,14 @@ class Udhcpc extends Network
         );
         if (!empty($data)) {
             $this->updateDnsSettings($data, $env_vars['interface']);
+        }
+
+        // Restart DNS only after the DHCP servers are stored in the database: reStart()
+        // regenerates dnsmasq.conf from LanInterfaces, so an earlier restart would still
+        // use the previous (or default public) upstreams.
+        if (!$skipNetworkCommands && $is_inet === 1) {
+            $dnsConf = new DnsConf();
+            $dnsConf->reStart();
         }
 
         // Set MTU (skip when skipNetworkCommands is true)
