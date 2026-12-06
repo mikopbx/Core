@@ -29,10 +29,10 @@ use MikoPBX\Tests\Unit\AbstractUnitTest;
 use Phalcon\Di\Di;
 
 /**
- * Issue #1437: provisioning writes PbxSettings straight into SQLite, and the following
- * boot stage reads the same keys through getValueByKey(). On an LXC first start that
- * served the cached pre-provisioning values: authorized_keys was written empty and the
- * welcome banner reported SSH password auth as disabled.
+ * Issue #1437: provisioning writes PbxSettings into SQLite — directly and through the ORM —
+ * while the following boot stage reads the same keys through getValueByKey(). On a first
+ * start that served the cached pre-provisioning values: authorized_keys was written empty
+ * and the welcome banner reported SSH password auth as disabled.
  *
  * The tests need the MikoPBX database (/cf/conf/mikopbx.db) and Redis, so they run inside
  * the container; outside it they are skipped.
@@ -103,6 +103,33 @@ final class CloudProviderSettingsCacheTest extends AbstractUnitTest
         );
     }
 
+    public function testOrmWriteIsVisibleThroughCachedRead(): void
+    {
+        $messages = [];
+        self::assertTrue(PbxSettings::setValueByKey(self::TEST_KEY, 'stale.example.org:3478', $messages));
+        PbxSettings::rebuildCache();
+        self::assertSame(
+            'stale.example.org:3478',
+            PbxSettings::getValueByKey(self::TEST_KEY),
+            'Precondition: the cache holds the pre-provisioning value.'
+        );
+
+        // DockerCloud/LxcCloud apply ENV and Proxmox overrides through the ORM, not the
+        // direct SQLite helper; save() alone leaves the Redis hash stale.
+        $this->provider->writeOrm(self::TEST_KEY, 'fresh.example.org:3478');
+
+        self::assertSame(
+            'fresh.example.org:3478',
+            PbxSettings::getValueByKey(self::TEST_KEY),
+            'An ORM write during provisioning must be visible through getValueByKey() in the same boot.'
+        );
+        self::assertSame(
+            'fresh.example.org:3478',
+            PbxSettings::getValueByKey(self::TEST_KEY, false),
+            'The value must also be stored in the database.'
+        );
+    }
+
     public function testDirectWriteDoesNotCreatePartialCacheHash(): void
     {
         $messages = [];
@@ -147,6 +174,11 @@ final class TestableCloudProvider extends CloudProvider
     public function writeDirect(string $key, string $value): bool
     {
         return $this->updatePbxSettingsDirect($key, $value);
+    }
+
+    public function writeOrm(string $key, string $value): void
+    {
+        $this->updatePbxSettings($key, $value);
     }
 
     /**
