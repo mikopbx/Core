@@ -24,8 +24,7 @@ final class DnsConfRestartTest extends TestCase
         $dnsConf->monitAvailable = false;
 
         self::assertTrue($dnsConf->reStart());
-        self::assertSame(1, $dnsConf->directRestartCalls);
-        self::assertSame(0, $dnsConf->monitRestartCalls);
+        self::assertSame(['resolveConfGenerate', 'generateMonitConf', 'restartWithoutMonit'], $dnsConf->calls);
     }
 
     public function testDaemonIsRestartedThroughMonitWhenItIsRunning(): void
@@ -34,16 +33,15 @@ final class DnsConfRestartTest extends TestCase
         $dnsConf->monitAvailable = true;
 
         self::assertTrue($dnsConf->reStart());
-        self::assertSame(0, $dnsConf->directRestartCalls);
-        self::assertSame(1, $dnsConf->monitRestartCalls);
+        self::assertSame(['resolveConfGenerate', 'generateMonitConf', 'monitRestart'], $dnsConf->calls);
     }
 }
 
 final class TestableDnsConf extends DnsConf
 {
     public bool $monitAvailable = true;
-    public int $directRestartCalls = 0;
-    public int $monitRestartCalls = 0;
+    /** @var array<int, string> Methods called by reStart(), in order. */
+    public array $calls = [];
 
     public function __construct()
     {
@@ -52,16 +50,18 @@ final class TestableDnsConf extends DnsConf
     public function resolveConfGenerate(array $dns = []): void
     {
         // No filesystem access in unit tests.
+        $this->calls[] = 'resolveConfGenerate';
     }
 
     public function generateMonitConf(): bool
     {
+        $this->calls[] = 'generateMonitConf';
         return true;
     }
 
     public function monitRestart(bool $waitStart = true): bool
     {
-        $this->monitRestartCalls++;
+        $this->calls[] = 'monitRestart';
         return true;
     }
 
@@ -72,7 +72,7 @@ final class TestableDnsConf extends DnsConf
 
     protected function restartWithoutMonit(): bool
     {
-        $this->directRestartCalls++;
+        $this->calls[] = 'restartWithoutMonit';
         return true;
     }
 }

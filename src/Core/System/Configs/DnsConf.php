@@ -24,6 +24,7 @@ use MikoPBX\Common\Models\PbxSettings;
 use MikoPBX\Core\System\Network;
 use MikoPBX\Core\System\Processes;
 use MikoPBX\Core\System\System;
+use MikoPBX\Core\System\SystemMessages;
 use MikoPBX\Core\System\Util;
 use MikoPBX\Core\Utilities\IpAddressHelper;
 
@@ -265,6 +266,7 @@ class DnsConf extends SystemConfigClass
                 $timeout--;
             }
             if (Processes::isProcessRunning(self::PROC_NAME)) {
+                SystemMessages::sysLogMsg(__METHOD__, 'dnsmasq did not stop, restart skipped', LOG_WARNING);
                 return false;
             }
         }
@@ -279,6 +281,7 @@ class DnsConf extends SystemConfigClass
             sleep(1);
             $timeout--;
         }
+        SystemMessages::sysLogMsg(__METHOD__, 'dnsmasq did not start after restart', LOG_WARNING);
         return false;
     }
 
