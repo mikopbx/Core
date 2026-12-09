@@ -765,6 +765,11 @@ class TestCallsBase {
                             $values = [$valSample, ($valSample-1), ($valSample+1)];
                             $ok = min($ok, in_array($valRow, $values));
                         }
+                    } elseif (in_array($key, ['src_chan', 'dst_chan'], true)) {
+                        // The sample names the channel's party by number: the row's channel must
+                        // be that party's own (PJSIP/111-..., Queue:2200, Local/111@...), not a
+                        // Local leg that stands between two other parties.
+                        $ok = (bool)preg_match('/(^|\/|:)' . preg_quote($data, '/') . '[-@:]/', $row[$key]);
                     }elseif($row[$key] === $data){
                         $ok = min($ok, true);
                     }else{

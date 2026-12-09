@@ -86,6 +86,12 @@ bash tests/Calls/start.sh "" 30
 | 34 | call-A-to-B-call-A-to-C-refer-A-to-B | As 33 with the REFER sent on the call with C: CEL names C the transferee, yet the CDR must be the same as in 33, under the linkedid of the earlier call that Asterisk keeps |
 | 35 | call-B-to-A-call-C-to-A-refer-A-to-C | B calls A, then C calls A (A has call waiting), and A's phone transfers by REFER: A is the callee in both. Expects `bNum->cNum` |
 | 36 | call-B-to-A-call-A-to-C-refer-A-to-C | B calls A, A calls C and transfers by REFER: the mixed case that worked before 33-35 were fixed; its `bNum->cNum` row must not change |
+| 37 | call-A-to-queue-C-answers-refer-A-to-B | A calls the ring-all queue, agent C answers and transfers A to B by REFER: the transferee is C's queue leg (a Local channel outside the worker's active channels). Expects an `aNum->bNum` row that names A's channel, with the recording |
+| 38 | call-A-to-queue-C-answers-C-attended-B-C-hangs-up | The same with `##`: C consults B and hangs up. The row is created by the CEL handler like in 18-22, no longer by the hangup path |
+| 39 | originate-module-goto-A-to-B-call-B-to-C-refer-B-to-A-to-C | A click2call through a module after-answer context (as the customer PBX did), then B's phone calls C and transfers by REFER: one `aNum->cNum` row with the recording |
+| 40 | call-A-to-B-call-A-to-C-refer-A-to-C-while-C-rings | The REFER goes while C still rings: Asterisk refuses it, the call with B goes on to its end with its recording, the consultation is dropped |
+| 41 | call-A-to-B-blind-refer-A-to-C | A blind transfer made by the phone (REFER without Replaces): the `aNum->bNum` row ends at the transfer with its recording, `bNum->cNum` gets its own row and recording |
+| 42 | originate-A-to-B-pickup-by-C-call-C-to-D-refer-C-to-B-to-D | Click2call A -> B taken by C with `*8A` (CTI pickup), then C's phone calls D and transfers by REFER: one `dNum->bNum` row with the recording |
 
 Test 09 registers `offNum` on the PBX for the duration of the call with `Scripts/hung-phone.php`: a
 contact that answers OPTIONS but never an INVITE (a phone that lost its network after registering). Any
@@ -106,13 +112,21 @@ unanswered incoming channel, which answers `302 Moved Temporarily`. Use the endp
 (`Transfer(PJSIP/${D_NUM})`) or a full URI for other numbers
 (`Transfer(PJSIP/sip:74952293042@127.0.0.1)`): a bare number is rejected as an invalid URI.
 
-An attended transfer made by the phone itself (tests 33-36) is `Transfer()` on an answered channel,
-which sends a REFER; its Refer-To carries `?Replaces=` for the other call of the same phone, taken from
-`CHANNEL(pjsip,call-id)`, `CHANNEL(pjsip,remote_tag)` (the PBX's tag, `to-tag`) and
+A transfer made by the phone itself (tests 33-42) is `Transfer()` on an answered channel, which sends a
+REFER. For an attended transfer its Refer-To carries `?Replaces=` for the other call of the same phone,
+taken from `CHANNEL(pjsip,call-id)`, `CHANNEL(pjsip,remote_tag)` (the PBX's tag, `to-tag`) and
 `CHANNEL(pjsip,local_tag)` (`from-tag`), escaped as `%3B`/`%3D`. The subroutines live in
 `asterisk/refer-replaces.conf`: `publish-dialog` on the call to be replaced, `refer-when-ready` on the
-call the REFER goes on. A failed REFER is logged as an ERROR in the test Asterisk log and hangs up.
-`db/updateDb.php` gives A (111) call waiting for test 35; no other test relies on A being busy.
+call the REFER goes on, `refer-blind` for a blind transfer. A failed REFER is logged as an ERROR in the
+test Asterisk log and hangs up. The new row of 33-39 and 42 carries each party's name from the leg it came
+from. `db/updateDb.php` gives A (111) call waiting for test 35; no other test relies on A being busy.
+
+In a queue the agent's leg is a Local channel (`Local/<agent>@internal-...;2`), which CEL names as the
+transferee when the agent transfers the caller (tests 37, 38). The worker does not track Local channels,
+so their linkedid is read from the channel itself.
+
+Asterisk joins a confirmed dialog only: a REFER whose Replaces names a call that still rings is refused
+(test 40). The rows of a consultation dialed with `##`, and of a transfer leg, carry no `dst_name`.
 
 ## Adding a New Test
 
@@ -145,6 +159,9 @@ TestCallsBase::executeTest($sampleCDR, $rules);
 - `src_num`, `dst_num` — Use `'aNum'`, `'bNum'`, `'cNum'`, `'dNum'`, `'offNum'` as placeholders (resolved at runtime).
   `dNum` is the fourth registered peer; a test that references it fails when there is none.
 - `disposition` — Optional, compared exactly (`ANSWERED`, `NOANSWER`, ...)
+- `src_chan`, `dst_chan` — The number of the party whose channel it must be (`'aNum'`, `'queueNum'`):
+  the row's channel has to be that party's own (`PJSIP/111-...`, `Queue:2200`), not a Local leg
+  standing between two other parties.
 - `duration`, `billsec`, `fileDuration` may be a `[min, max]` range instead of a value. The recording of a
   conversation that ends at a transfer uses `['4', '6']`: depending on when the recording is stopped
   relative to the transferer leaving the bridge, Asterisk writes or drops its last ~1.3 s (the transfer

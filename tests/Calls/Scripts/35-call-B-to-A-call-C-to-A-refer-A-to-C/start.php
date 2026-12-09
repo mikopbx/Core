@@ -27,6 +27,7 @@ require_once __DIR__ . '/../TestCallsBase.php';
 //
 // Timeline: A answers B at ~2.5 s and C at ~7.5 s, the REFER goes at ~10.5 s, C hangs up at
 // ~18.5 s. The B<->C row starts at the CEL time of the transfer, truncated to the second.
+$peers = TestCallsBase::getIdlePeers();
 $sampleCDR = [];
 // Ends at the transfer; its last second may be dropped (see README).
 $sampleCDR[] = [
@@ -39,6 +40,9 @@ $sampleCDR[] = [
 ];
 $sampleCDR[] = [
     'src_num' => 'bNum', 'dst_num' => 'cNum', 'disposition' => 'ANSWERED',
+    'src_chan' => 'bNum', 'dst_chan' => 'cNum',
+    'src_name' => 'Абонент ' . $peers[1],
+    'dst_name' => 'Абонент ' . $peers[2],
     'duration' => '8', 'billsec' => '8', 'fileDuration' => '8',
 ];
 
