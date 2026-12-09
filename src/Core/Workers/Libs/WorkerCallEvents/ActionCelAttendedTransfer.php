@@ -46,13 +46,15 @@ class ActionCelAttendedTransfer
     {
         $extra = json_decode($data['Extra'], true);
         $am = Util::getAstManager('off');
+        // For a Local transferee ATTENDEDTRANSFER names the transferer's channel of that call:
+        // it only serves to find the call's linkedid.
         if(stripos($extra['transferee_channel_name'],'local') === 0){
-            $chanTarget = $am->GetVar($extra['transferee_channel_name'],'ATTENDEDTRANSFER', '' ,false);
+            $transfereeChan = $am->GetVar($extra['transferee_channel_name'], 'ATTENDEDTRANSFER', '', false);
         }else{
-            $chanTarget = $extra['transferee_channel_name'];
+            $transfereeChan = $extra['transferee_channel_name'];
         }
         $chanId1 = $worker->getActiveChanId($extra['channel2_name']);
-        $chanId2 = $worker->getActiveChanId($chanTarget);
+        $chanId2 = $worker->getActiveChanId($transfereeChan);
         if(empty($chanId1) || empty($chanId2)){
             return;
         }
@@ -64,7 +66,7 @@ class ActionCelAttendedTransfer
                 $extra,
                 $am,
                 $chanId1,
-                $chanTarget
+                $transfereeChan
             );
             return;
         }
@@ -77,33 +79,46 @@ class ActionCelAttendedTransfer
                     'linkedid2' => $chanId2,
                 ],
             ];
-            $n_data=[];
-            $n_data['action'] = 'sip_transfer';
-            /** @var CallDetailRecordsTmp $row */
-            $m_data = CallDetailRecordsTmp::find($filter);
-            foreach ($m_data as $row){
-                if(empty($row->endtime)){
-                    if(in_array($row->src_chan, [$extra['channel2_name'], $data['Channel']], true)) {
-                        $n_data['dst_chan'] = $row->dst_chan;
-                        $n_data['dst_num']  = $row->dst_num;
-                        $n_data['dst_call_id'] = $row->dst_call_id;
-                        $n_data['did'] = $row->did;
-                        $worker->StopMixMonitor($n_data['dst_chan']);
-                    }elseif(in_array($row->dst_chan, [$extra['channel2_name'], $data['Channel']], true)){
-                        $n_data['src_chan'] = $row->src_chan;
-                        $n_data['src_num']  = $row->src_num;
-                        $n_data['src_call_id'] = $row->src_call_id;
-                        $n_data['did'] = $row->did;
-                        $worker->StopMixMonitor($n_data['src_chan']);
-                    }
-                }
+            $resolved = AttendedTransferParticipantsResolver::resolveAcrossCalls(
+                CallDetailRecordsTmp::find($filter),
+                [(string)$extra['channel2_name'], (string)$data['Channel']],
+                [
+                    (string)$transfereeChan,
+                    (string)($extra['transferee_channel_name'] ?? ''),
+                    (string)($extra['transfer_target_channel_name'] ?? ''),
+                ],
+                (string)$chanId2
+            );
+            foreach ($resolved['stop_channels'] as $channel) {
+                $worker->StopMixMonitor($channel, 'sipAttendedTransfer');
             }
+            $n_data = $resolved['parties'] ?? [];
+            if ($n_data === []) {
+                SystemMessages::sysLogMsg(
+                    __CLASS__,
+                    sprintf(
+                        'Unable to resolve attended transfer parties: linkedids=%s,%s channel=%s channel2=%s'
+                        . ' transferee=%s target=%s',
+                        $chanId1,
+                        $chanId2,
+                        (string)($data['Channel'] ?? ''),
+                        (string)($extra['channel2_name'] ?? ''),
+                        (string)($extra['transferee_channel_name'] ?? ''),
+                        (string)($extra['transfer_target_channel_name'] ?? '')
+                    ),
+                    LOG_WARNING
+                );
+            }
+            $n_data['action'] = 'sip_transfer';
+            // The linkedid the joined call keeps; without resolved parties fall back to the
+            // transferee's call as before.
+            $linkedId = $resolved['linkedid'] ?? $chanId2;
             $eventTime = self::eventTime($data);
             $m_data = CallDetailRecordsTmp::find($filter);
             foreach ($m_data as $row) {
                 // Set new linked ID.
-                if($row->linkedid !== $chanId2){
-                    $row->writeAttribute('linkedid', $chanId2);
+                if ($row->linkedid !== $linkedId) {
+                    $row->writeAttribute('linkedid', $linkedId);
                 }
                 if(empty($row->endtime)){
                     if(in_array($row->src_chan, [$extra['channel2_name'], $data['Channel']], true)) {
@@ -116,8 +131,8 @@ class ActionCelAttendedTransfer
             }
             $n_data['start']    = $eventTime;
             $n_data['answer']   = $eventTime;
-            $n_data['linkedid'] = $chanId2;
-            $n_data['UNIQUEID'] = $chanId2 . Util::generateRandomString();
+            $n_data['linkedid'] = $linkedId;
+            $n_data['UNIQUEID'] = $linkedId . Util::generateRandomString();
             $n_data['transfer'] = '0';
             if(isset($n_data['dst_chan'], $n_data['src_chan'])){
                 if ($worker->enableMonitor($n_data['src_num'] ?? '', $n_data['dst_num'] ?? '')) {
