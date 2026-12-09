@@ -96,6 +96,7 @@ final class AttendedTransferParticipantsResolverTest extends TestCase
      * Customer call mikopbx-1796132722.9175: 1358 called the client, then called 1205 and its
      * phone joined them with REFER + Replaces. 1358 is the caller of both legs; the old code
      * filled only dst_* and created neither the row nor the recording of the client with 1205.
+     * The row takes each party's number, name and call-id from the leg it came from.
      */
     public function testTransfererWhoCalledBothPartiesGivesTheLaterPartyTheCallerSide(): void
     {
@@ -111,9 +112,11 @@ final class AttendedTransferParticipantsResolverTest extends TestCase
                 'parties' => [
                     'src_chan' => 'PJSIP/1205-00000a5e',
                     'src_num' => '1205',
+                    'src_name' => 'Самохвалов Юрий',
                     'src_call_id' => '1205-call-id',
                     'dst_chan' => 'PJSIP/SIP-1689170019-00000a2e',
                     'dst_num' => '79261314580',
+                    'dst_name' => '',
                     'dst_call_id' => 'provider-call-id',
                     'did' => '',
                 ],
@@ -163,9 +166,11 @@ final class AttendedTransferParticipantsResolverTest extends TestCase
             [
                 'src_chan' => 'PJSIP/SIP-1-00000001',
                 'src_num' => 'SIP-1',
+                'src_name' => 'Абонент SIP-1',
                 'src_call_id' => 'SIP-1-call-id',
                 'dst_chan' => 'PJSIP/202-00000004',
                 'dst_num' => '202',
+                'dst_name' => 'Абонент 202',
                 'dst_call_id' => '202-call-id',
                 'did' => '74951112233',
             ],
@@ -211,9 +216,11 @@ final class AttendedTransferParticipantsResolverTest extends TestCase
             [
                 'src_chan' => 'PJSIP/202-00000001',
                 'src_num' => '202',
+                'src_name' => 'Абонент 202',
                 'src_call_id' => '202-call-id',
                 'dst_chan' => 'PJSIP/203-00000003',
                 'dst_num' => '203',
+                'dst_name' => 'Абонент 203',
                 'dst_call_id' => '203-call-id',
                 'did' => '',
             ],
@@ -335,9 +342,11 @@ final class AttendedTransferParticipantsResolverTest extends TestCase
                 'endtime' => '',
                 'src_chan' => 'PJSIP/1358-00000a2d',
                 'src_num' => '1358',
+                'src_name' => 'Елисеева Юлия',
                 'src_call_id' => '35f69f84-18e6-4a8a-a030-a3c945f15878',
                 'dst_chan' => 'PJSIP/SIP-1689170019-00000a2e',
                 'dst_num' => '79261314580',
+                'dst_name' => '',
                 'dst_call_id' => 'provider-call-id',
                 'did' => '',
             ],
@@ -349,9 +358,11 @@ final class AttendedTransferParticipantsResolverTest extends TestCase
                 'endtime' => '',
                 'src_chan' => 'PJSIP/1358-00000a5d',
                 'src_num' => '1358',
+                'src_name' => 'Елисеева Юлия',
                 'src_call_id' => '0_502772072@10.0.100.5',
                 'dst_chan' => 'PJSIP/1205-00000a5e',
                 'dst_num' => '1205',
+                'dst_name' => 'Самохвалов Юрий',
                 'dst_call_id' => '1205-call-id',
                 'did' => '',
             ],
@@ -380,9 +391,11 @@ final class AttendedTransferParticipantsResolverTest extends TestCase
             'endtime' => '',
             'src_chan' => $srcChannel,
             'src_num' => $number($srcChannel),
+            'src_name' => 'Абонент ' . $number($srcChannel),
             'src_call_id' => $number($srcChannel) . '-call-id',
             'dst_chan' => $dstChannel,
             'dst_num' => $number($dstChannel),
+            'dst_name' => $dstChannel === '' ? '' : 'Абонент ' . $number($dstChannel),
             'dst_call_id' => $dstChannel === '' ? '' : $number($dstChannel) . '-call-id',
             'did' => $did,
         ];

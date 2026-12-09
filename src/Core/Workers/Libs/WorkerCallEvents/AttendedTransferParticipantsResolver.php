@@ -137,13 +137,13 @@ final class AttendedTransferParticipantsResolver
      * keeps its side. When the transferer called both (or was called by both), the later party
      * moves to the other side, whichever of the two dialogs the phone sent the REFER on.
      *
-     * @param iterable<object> $rows Rows of both calls.
-     * @param list<string> $transfererChannels The transferer's channels in both calls.
-     * @param list<string> $celChannels Transferee and transfer target channels named by CEL.
      * The joined call keeps the linkedid of the earlier call: Asterisk gives the channels of a
      * bridge its oldest linkedid. The transferee may come from either call (it is the party
      * of the dialog the REFER came on), so its linkedid is not necessarily the one that stays.
      *
+     * @param iterable<object> $rows Rows of both calls.
+     * @param list<string> $transfererChannels The transferer's channels in both calls.
+     * @param list<string> $celChannels Transferee and transfer target channels named by CEL.
      * @param string $transfereeLinkedId Linkedid of the transferee's call; breaks a start tie.
      * @return array{
      *     parties: array<string, string>|null,
@@ -184,6 +184,7 @@ final class AttendedTransferParticipantsResolver
                 'side' => $side,
                 'chan' => $channel,
                 'num' => (string)($row->{$side . '_num'} ?? ''),
+                'name' => (string)($row->{$side . '_name'} ?? ''),
                 'call_id' => (string)($row->{$side . '_call_id'} ?? ''),
                 'did' => (string)($row->did ?? ''),
                 'start' => (string)($row->start ?? ''),
@@ -212,9 +213,11 @@ final class AttendedTransferParticipantsResolver
         $result['parties'] = [
             'src_chan' => $sides['src']['chan'],
             'src_num' => $sides['src']['num'],
+            'src_name' => $sides['src']['name'],
             'src_call_id' => $sides['src']['call_id'],
             'dst_chan' => $sides['dst']['chan'],
             'dst_num' => $sides['dst']['num'],
+            'dst_name' => $sides['dst']['name'],
             'dst_call_id' => $sides['dst']['call_id'],
             'did' => $sides['src']['did'] !== '' ? $sides['src']['did'] : $sides['dst']['did'],
         ];

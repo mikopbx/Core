@@ -46,16 +46,20 @@ class ActionCelAttendedTransfer
     {
         $extra = json_decode($data['Extra'], true);
         $am = Util::getAstManager('off');
-        // For a Local transferee ATTENDEDTRANSFER names the transferer's channel of that call:
-        // it only serves to find the call's linkedid.
-        if(stripos($extra['transferee_channel_name'],'local') === 0){
-            $transfereeChan = $am->GetVar($extra['transferee_channel_name'], 'ATTENDEDTRANSFER', '', false);
-        }else{
-            $transfereeChan = $extra['transferee_channel_name'];
+        $transfereeChannel = (string)($extra['transferee_channel_name'] ?? '');
+        $transfereeChan = $transfereeChannel;
+        if (stripos($transfereeChannel, 'local') === 0) {
+            // The transferee is the Local leg of a queue member. ATTENDEDTRANSFER names another
+            // channel of the same call for a DTMF transfer; a REFER leaves it empty, then the
+            // leg itself carries the call's linkedid.
+            $transfereeChan = (string)$am->GetVar($transfereeChannel, 'ATTENDEDTRANSFER', '', false);
+            if ($transfereeChan === '') {
+                $transfereeChan = $transfereeChannel;
+            }
         }
-        $chanId1 = $worker->getActiveChanId($extra['channel2_name']);
-        $chanId2 = $worker->getActiveChanId($transfereeChan);
-        if(empty($chanId1) || empty($chanId2)){
+        $chanId1 = self::linkedIdOfChannel($worker, $am, (string)$extra['channel2_name']);
+        $chanId2 = self::linkedIdOfChannel($worker, $am, $transfereeChan);
+        if (empty($chanId1) || empty($chanId2)) {
             return;
         }
 
@@ -84,7 +88,7 @@ class ActionCelAttendedTransfer
                 [(string)$extra['channel2_name'], (string)$data['Channel']],
                 [
                     (string)$transfereeChan,
-                    (string)($extra['transferee_channel_name'] ?? ''),
+                    $transfereeChannel,
                     (string)($extra['transfer_target_channel_name'] ?? ''),
                 ],
                 (string)$chanId2
@@ -103,7 +107,7 @@ class ActionCelAttendedTransfer
                         $chanId2,
                         (string)($data['Channel'] ?? ''),
                         (string)($extra['channel2_name'] ?? ''),
-                        (string)($extra['transferee_channel_name'] ?? ''),
+                        $transfereeChannel,
                         (string)($extra['transfer_target_channel_name'] ?? '')
                     ),
                     LOG_WARNING
@@ -144,6 +148,24 @@ class ActionCelAttendedTransfer
                 $am->UserEvent('CdrConnector', ['AgiData' => AsteriskManager::encodeCdrData($n_data)]);
             }
         }
+    }
+
+    /**
+     * The linkedid of the call a channel belongs to. Local channels are not among the worker's
+     * active channels (the queue leg of an agent is a Local channel), so Asterisk is asked for
+     * theirs while the channel still exists.
+     */
+    private static function linkedIdOfChannel(
+        WorkerCallEvents $worker,
+        AsteriskManager $am,
+        string $channel
+    ): string {
+        $linkedId = $worker->getActiveChanId($channel);
+        if ($linkedId === '' && stripos($channel, 'local') === 0) {
+            $linkedId = (string)$am->GetVar($channel, 'CHANNEL(linkedid)', '', false);
+        }
+
+        return $linkedId;
     }
 
     /**
