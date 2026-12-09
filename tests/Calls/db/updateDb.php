@@ -5,6 +5,7 @@ use MikoPBX\Common\Models\CallQueueMembers;
 use MikoPBX\Common\Models\CallQueues;
 use MikoPBX\Common\Models\ExtensionForwardingRights;
 use MikoPBX\Common\Models\Extensions;
+use MikoPBX\Common\Models\Sip;
 use MikoPBX\Core\Asterisk\Configs\AsteriskConf;
 use MikoPBX\Core\Asterisk\Configs\ExtensionsConf;
 use MikoPBX\Core\Asterisk\Configs\FeaturesConf;
@@ -44,6 +45,15 @@ foreach (Extensions::find(['type = :type:', 'bind' => ['type' => Extensions::TYP
         $extension->callerid = $expected;
         $extension->save();
     }
+}
+
+// In test 35 A (111) takes a second call while on the first and transfers one to the other, as a
+// desk phone with call waiting does. Without it the PBX sees A busy and forwards the second call.
+// No other test relies on A being busy.
+$callWaiting = Sip::findFirst(['extension = :ext:', 'bind' => ['ext' => '111']]);
+if ($callWaiting !== null && $callWaiting->accept_multiple_calls !== '1') {
+    $callWaiting->accept_multiple_calls = '1';
+    $callWaiting->save();
 }
 
 // Tests 18+ transfer to this ring-all queue; C (241) and D (242) are its agents.

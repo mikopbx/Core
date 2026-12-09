@@ -82,6 +82,10 @@ bash tests/Calls/start.sh "" 30
 | 30 | originate-A-to-B-cid-name | click2call (07) with a CallerID name: asserts the leg's `src_name`/`dst_name` come from the answering phones' endpoint callerid |
 | 31 | call-A-to-B-blind-B-to-queue-A-hangs-up | Blind transfer by B into the ring-all queue, nobody answers, A hangs up while both agents ring: two `aNum->agent` NOANSWER rows and no `agent->agent` transfer row with a recording that never existed |
 | 32 | call-A-to-B-blind-B-to-queue-C-answers-C-attended-D-C-leaves | As 31 but C answers the queue (so C carries ISTRANSFER), consults D and hangs up while D rings: no `aNum->dNum` transfer row billed from C's hangup time with a `transfer_*` recording |
+| 33 | call-A-to-B-call-A-to-C-refer-A-to-C | A's phone calls B, then C, and transfers B to C itself (SIP REFER with Replaces on the call with B, not `##`): two linkedids with A the caller in both. Expects a `cNum->bNum` row (B, from the earlier call, keeps its side, as with `##` in 03) with the recording of the conversation after the transfer |
+| 34 | call-A-to-B-call-A-to-C-refer-A-to-B | As 33 with the REFER sent on the call with C: CEL names C the transferee, yet the CDR must be the same as in 33, under the linkedid of the earlier call that Asterisk keeps |
+| 35 | call-B-to-A-call-C-to-A-refer-A-to-C | B calls A, then C calls A (A has call waiting), and A's phone transfers by REFER: A is the callee in both. Expects `bNum->cNum` |
+| 36 | call-B-to-A-call-A-to-C-refer-A-to-C | B calls A, A calls C and transfers by REFER: the mixed case that worked before 33-35 were fixed; its `bNum->cNum` row must not change |
 
 Test 09 registers `offNum` on the PBX for the duration of the call with `Scripts/hung-phone.php`: a
 contact that answers OPTIONS but never an INVITE (a phone that lost its network after registering). Any
@@ -101,6 +105,14 @@ A phone that forwards by itself is simulated in the test Asterisk with `Transfer
 unanswered incoming channel, which answers `302 Moved Temporarily`. Use the endpoint name
 (`Transfer(PJSIP/${D_NUM})`) or a full URI for other numbers
 (`Transfer(PJSIP/sip:74952293042@127.0.0.1)`): a bare number is rejected as an invalid URI.
+
+An attended transfer made by the phone itself (tests 33-36) is `Transfer()` on an answered channel,
+which sends a REFER; its Refer-To carries `?Replaces=` for the other call of the same phone, taken from
+`CHANNEL(pjsip,call-id)`, `CHANNEL(pjsip,remote_tag)` (the PBX's tag, `to-tag`) and
+`CHANNEL(pjsip,local_tag)` (`from-tag`), escaped as `%3B`/`%3D`. The subroutines live in
+`asterisk/refer-replaces.conf`: `publish-dialog` on the call to be replaced, `refer-when-ready` on the
+call the REFER goes on. A failed REFER is logged as an ERROR in the test Asterisk log and hangs up.
+`db/updateDb.php` gives A (111) call waiting for test 35; no other test relies on A being busy.
 
 ## Adding a New Test
 
