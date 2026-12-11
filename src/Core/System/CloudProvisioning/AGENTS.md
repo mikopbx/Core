@@ -23,8 +23,14 @@ there, not here. Repo-wide rules are in the root `AGENTS.md`.
 - SQL values are escaped by quote doubling; `escapeshellarg()` wraps the whole statement
   for the shell. Keys are whitelisted (PbxSettings constants / `VALID_LAN_COLUMNS`) —
   keep both checks when adding a direct write.
-- Mixing `*Direct()` writes with ORM writes in the same run (LxcCloud does) bypasses the
-  ORM cache; do not read a Direct-written key through the ORM afterwards.
+- Both provisioning write paths mirror each successful PbxSettings write into the Redis
+  hash (`PbxSettings::setCachedValue()`): `updatePbxSettingsDirect()` for direct SQLite and
+  `updatePbxSettings()` for the ORM. Later boot stages (SSHConf, the banner) therefore read
+  the provisioned value via `getValueByKey()` (#1437); without the mirror they saw the
+  pre-provisioning value on a first start — empty `authorized_keys` and "SSH access
+  disabled!". Keep every new PbxSettings write going through one of them. `m_LanInterfaces`
+  writes have no such sync; do not read a Direct-written LAN column through the ORM in the
+  same run.
 - Docker/LXC ENV variable names are the PbxSettings constant NAMES (`PBX_NAME`,
   `WEB_ADMIN_PASSWORD`, ...), resolved by reflection. `fromEnvironment()` does no
   validation; only YAML/JSON user-data is validated/sanitized.

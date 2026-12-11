@@ -398,6 +398,35 @@ class PbxSettings extends ModelsBase
         }
     }
 
+    /**
+     * Stores a value written outside setValueByKey() in the settings cache hash.
+     *
+     * Cloud provisioning updates m_PbxSettings with direct SQLite queries, and the
+     * boot sequence reads the same keys back through getValueByKey() later (SSHConf
+     * writes authorized_keys from SSHAuthorizedKeys). Without this call the cached
+     * pre-provisioning value is served for the rest of the boot (issue #1437).
+     *
+     * The hash is updated only when it already exists: creating it with a single
+     * field would make getAllPbxSettings() treat the cache as complete and skip the
+     * other rows. When the hash is missing the first read repopulates it from the DB.
+     *
+     * @param string $key Settings key
+     * @param string $value Value stored in the database
+     * @return void
+     */
+    public static function setCachedValue(string $key, string $value): void
+    {
+        try {
+            $redis = self::getRedisAdapter();
+            if (!$redis->exists(self::CACHE_KEY)) {
+                return;
+            }
+            $redis->hset(self::CACHE_KEY, $key, $value);
+        } catch (\Throwable) {
+            // Non-fatal: cache will rebuild on next read miss.
+        }
+    }
+
      /**
      * Resets a general setting value.
      *
