@@ -313,12 +313,6 @@ class Udhcpc extends Network
             $named_dns = explode(' ', $env_vars['dns']);
         }
 
-        // Restart DNS (skip when skipNetworkCommands is true as DNS is managed differently)
-        if (!$skipNetworkCommands && $is_inet === 1) {
-            $dnsConf = new DnsConf();
-            $dnsConf->reStart();
-        }
-
         // Save information to the database.
         $data = [
             'subnet' => '',
