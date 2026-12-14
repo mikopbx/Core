@@ -297,6 +297,14 @@ class GetInfoAction extends Injectable
             $out = [];
             Processes::mwExec("$iptables -S", $out);
             $content .= implode(PHP_EOL, $out) . PHP_EOL;
+
+            // fail2ban keeps banned IPs in ipsets, iptables -S only shows the match-set rules
+            $ipset = Util::which('ipset');
+            if ($ipset !== 'ipset') {
+                $out = [];
+                Processes::mwExec("$ipset list -t 2>&1", $out);
+                $content .= PHP_EOL . '── ipset ──' . PHP_EOL . implode(PHP_EOL, $out) . PHP_EOL;
+            }
         }
         $content .= PHP_EOL . PHP_EOL;
         return $content;

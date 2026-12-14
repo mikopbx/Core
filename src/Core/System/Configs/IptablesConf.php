@@ -95,44 +95,24 @@ class IptablesConf extends Injectable
         }
         file_put_contents($pid_file, getmypid());
 
-        // Stop fail2ban before flushing iptables to prevent "Invariant check failed" errors.
-        // Flushing INPUT destroys fail2ban's f2b-* jump rules; if fail2ban is running during
-        // the flush, its periodic check detects broken chains and logs errors.
+        // Stop fail2ban before flushing iptables. Flushing INPUT removes fail2ban's jump rules to
+        // its f2b-* ipsets/chains, and fail2ban does not notice: "ipset add" keeps succeeding while
+        // nothing is blocked. A server that is slow to stop is killed, otherwise its late actionstop
+        // would flush the bans the restarted instance has already restored.
         $fail2ban = new Fail2BanConf();
         if (System::canManageFirewall()) {
-            $fail2ban->monitStop();
-            self::waitForFail2banStop();
+            $fail2ban->stopAndWait();
         }
 
         $firewall = new self();
         $firewall->applyConfig();
 
-        // Restart fail2ban to recreate its iptables chains with current port config
+        // Restart fail2ban to recreate its rules with the current port config
         $fail2ban->reStart();
 
         if (file_exists($pid_file)) {
             unlink($pid_file);
         }
-    }
-
-    /**
-     * Waits for the fail2ban process to fully exit after monit stop.
-     *
-     * monit stop is asynchronous — it sends SIGTERM and returns immediately.
-     * We must wait for the process to exit before flushing iptables,
-     * otherwise fail2ban may still detect the broken chains.
-     */
-    private static function waitForFail2banStop(): void
-    {
-        $maxWait = 20; // 20 × 500ms = 10 seconds max
-        while ($maxWait-- > 0) {
-            $pid = Processes::getPidOfProcess(Fail2BanConf::PROC_NAME);
-            if (empty($pid)) {
-                return;
-            }
-            usleep(500000);
-        }
-        SystemMessages::sysLogMsg(__METHOD__, 'fail2ban did not exit within 10s after monit stop', LOG_WARNING);
     }
 
     /**
