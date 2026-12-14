@@ -6,6 +6,9 @@ pytest-order>=1.1.0  # For test execution ordering
 pytest-dependency>=0.5.1  # For test dependencies
 pytest-xdist>=3.3.0  # For parallel test execution
 
+# IANA time zone data for zoneinfo when the runner has no system database
+tzdata
+
 # HTTP client with retry logic
 requests>=2.31.0
 urllib3>=2.0.0
