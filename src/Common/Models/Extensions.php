@@ -207,15 +207,14 @@ class Extensions extends ModelsBase
     /**
      * Returns Caller ID by phone number.
      * @param string $number
-     * @return string
+     * @return string The extension's Caller ID, or $number unchanged when no extension matches.
      */
     public static function getCidByPhoneNumber(string $number): string
     {
         if (empty($number)) {
             return $number;
         }
-        $number = preg_replace('/\D+/', '', $number);
-        $seekNumbers = ExtensionsNumberMatcher::candidateNumbers((string)$number);
+        $seekNumbers = ExtensionsNumberMatcher::candidateNumbers($number);
         if ($seekNumbers === []) {
             return $number;
         }

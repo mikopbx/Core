@@ -48,6 +48,25 @@ final class ExtensionsNumberMatcherTest extends TestCase
         self::assertSame([], ExtensionsNumberMatcher::candidateNumbers('+---'));
     }
 
+    public function testIdentifierIsMatchedExactlyNotByItsDigits(): void
+    {
+        // DID "user3" must not resolve to extension "3" (e.g. a call queue).
+        self::assertSame(['user3'], ExtensionsNumberMatcher::candidateNumbers('user3'));
+        self::assertSame(['user3'], ExtensionsNumberMatcher::candidateNumbers(' user3 '));
+        self::assertSame(['*8'], ExtensionsNumberMatcher::candidateNumbers('*8'));
+        self::assertSame(['sip:203@10.0.0.1'], ExtensionsNumberMatcher::candidateNumbers('sip:203@10.0.0.1'));
+    }
+
+    public function testSystemExtensionIsMatchedExactly(): void
+    {
+        self::assertSame(['voicemail'], ExtensionsNumberMatcher::candidateNumbers('voicemail'));
+    }
+
+    public function testSurroundingWhitespaceIsIgnored(): void
+    {
+        self::assertSame(['203'], ExtensionsNumberMatcher::candidateNumbers(' 203 '));
+    }
+
     public function testNineDigitNumberMatchesItselfOnly(): void
     {
         // Must NOT produce a wildcard-style tail match: a stored extension sharing

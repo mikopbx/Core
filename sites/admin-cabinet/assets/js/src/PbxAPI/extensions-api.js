@@ -75,7 +75,7 @@ Object.assign(ExtensionsAPI, {
      * the prefix also leaves behind entries older builds wrote under the bare number (a CDR
      * name pinned to the number, or the bare number over an employee's representation).
      */
-    REPRESENT_CACHE_PREFIX: 'phoneRepresent:v2:',
+    REPRESENT_CACHE_PREFIX: 'phoneRepresent:v3:',
 
     /**
      * Read a cached API representation of a number.

@@ -19,15 +19,25 @@ final class ExtensionsNumberMatcher
     /**
      * Spellings of the number that mean the same extension and must be matched exactly.
      *
+     * Only formatting characters (spaces, '+', '-', '(', ')', '.') are dropped. Anything else
+     * that is not a digit means the value is not a phone number but an identifier - an
+     * alphanumeric DID such as "user3", a system extension such as "voicemail", "*8" - and it
+     * is matched exactly as given. Reducing it to its digits would turn DID "user3" into
+     * the unrelated extension "3".
+     *
      * @param string $phoneNumber The number as it appears in a CDR or an API request.
      *
-     * @return array<string> Digit-only candidates, empty when the input has no digits.
+     * @return array<string> Candidates, empty when nothing but formatting is given.
      */
     public static function candidateNumbers(string $phoneNumber): array
     {
-        $digits = preg_replace('/\D+/', '', $phoneNumber);
+        $phoneNumber = trim($phoneNumber);
+        $digits = preg_replace('/[\s+\-().]+/', '', $phoneNumber);
         if ($digits === '' || $digits === null) {
             return [];
+        }
+        if (!ctype_digit($digits)) {
+            return [$phoneNumber];
         }
         $candidates = [$digits];
         $length = strlen($digits);
