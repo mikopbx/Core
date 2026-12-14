@@ -183,7 +183,7 @@ class ActionDialAnswer
      * Prefers the name lua already resolved from the answering endpoint (passed in the event as
      * $data['dst_name'], no query), and falls back to a DB lookup
      * ({@see Extensions::getCidByPhoneNumber()}) only when the event carried no usable name. The
-     * {@see PickupDestinationNameResolver} applies the final validation. Any failure returns ''
+     * {@see DestinationNameResolver} applies the final validation. Any failure returns ''
      * so name resolution never blocks pickup CDR creation.
      *
      * @param string $dstNum          Number of the extension that answered the pickup.
@@ -193,7 +193,7 @@ class ActionDialAnswer
     private static function resolvePickupDestinationName(string $dstNum, string $preResolvedName): string
     {
         try {
-            return PickupDestinationNameResolver::resolve(
+            return DestinationNameResolver::resolve(
                 $dstNum,
                 static function (string $number) use ($preResolvedName): string {
                     if ($preResolvedName !== '' && $preResolvedName !== $number) {

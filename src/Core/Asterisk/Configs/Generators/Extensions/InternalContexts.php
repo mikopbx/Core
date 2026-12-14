@@ -476,6 +476,10 @@ class InternalContexts extends AsteriskConfigClass
         }
         $conf .= 'same => n,ExecIf($[' . $busyCheck . ']?Set(IS_BUSY=1))' . " \n\t";
         $conf .= 'same => n,ExecIf($["${IS_BUSY}" == "1"]?Set(DIALSTATUS=BUSY))' . " \n\t";
+        // A busy extension is never dialled, so dial_create_chan does not name it in the CDR.
+        // Safe here: the PJSIP_ENDPOINT() auth check above sent unknown extensions away.
+        $conf .= 'same => n,ExecIf($["${IS_BUSY}" == "1" && "${QUEUE_SRC_CHAN}x" == "x" && "${ISTRANSFER}x" == "x"]'
+            . '?Gosub(dial_dst_name,${EXTEN},1))' . " \n\t";
         $conf .= 'same => n,GotoIf($["${IS_BUSY}" == "1" && "${QUEUE_SRC_CHAN}x" == "x"]?fw_start)' . " \n\t";
 
         // Determine call length and handle custom dialplan execution
@@ -501,6 +505,9 @@ class InternalContexts extends AsteriskConfigClass
             . '${TRANSFER_OPTIONS}${DIAL_QUEUE_OPTIONS}ekKHhU(${ISTRANSFER}dial_answer)'
             . 'b(dial_create_chan,s,1(' . ExtensionsConf::PHONE_REDIRECT_CONTEXT . '))):Set(DIALSTATUS=CHANUNAVAIL))'
             . " \n\t";
+        // Same for an extension without contacts: name it before dial_end closes the row.
+        $conf .= 'same => n,ExecIf($["${DST_CONTACT}x" == "x" && "${ISTRANSFER}x" == "x"]'
+            . '?Gosub(dial_dst_name,${EXTEN},1))' . " \n\t";
         $conf .= 'same => n,ExecIf($["${DST_CONTACT}x" == "x"]?Gosub(dial_end,${EXTEN},1))' . " \n\t";
         $conf .= 'same => n(fw_start),NoOp()' . " \n\t";
         // Redirection can be disabled for internal with the FW_DISABLE_ATRANSFER / FW_DISABLE_INTERNAL option

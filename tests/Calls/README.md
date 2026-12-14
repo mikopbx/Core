@@ -92,6 +92,7 @@ bash tests/Calls/start.sh "" 30
 | 40 | call-A-to-B-call-A-to-C-refer-A-to-C-while-C-rings | The REFER goes while C still rings: Asterisk refuses it, the call with B goes on to its end with its recording, the consultation is dropped |
 | 41 | call-A-to-B-blind-refer-A-to-C | A blind transfer made by the phone (REFER without Replaces): the `aNum->bNum` row ends at the transfer with its recording, `bNum->cNum` gets its own row and recording |
 | 42 | originate-A-to-B-pickup-by-C-call-C-to-D-refer-C-to-B-to-D | Click2call A -> B taken by C with `*8A` (CTI pickup), then C's phone calls D and transfers by REFER: one `dNum->bNum` row with the recording |
+| 43 | call-B-to-C-call-A-to-busy-C-call-A-to-off | A calls C while C talks to B (busy, no Dial), then the unregistered offNum (no contacts, no Dial): both missed rows still carry the employee's `dst_name`, the busy one stays `BUSY` |
 
 Test 09 registers `offNum` on the PBX for the duration of the call with `Scripts/hung-phone.php`: a
 contact that answers OPTIONS but never an INVITE (a phone that lost its network after registering). Any

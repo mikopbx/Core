@@ -998,6 +998,45 @@ function event_dial_create_chan()
 end
 
 --[[
+    Names the destination extension of a call that was never dialled.
+
+    A busy extension (DEVICE_STATE) and an extension without contacts skip Dial(), so no
+    dial_create_chan reports dst_name and the missed call is stored without the employee's
+    name. This event carries that name alone; it does not close the CDR row, so the hangup
+    still records the final dialstatus (BUSY).
+
+    The name comes from the endpoint's callerid held in Asterisk memory, the source
+    dial_create_chan uses, so no database lookup is needed. PJSIP_ENDPOINT() logs a WARNING
+    for an unknown endpoint: call this only after [internal-users] has checked that the
+    endpoint ${EXTEN} exists.
+]]
+function event_dial_dst_name()
+    local id = get_variable("pt1c_UNIQUEID");
+    local dst_num = get_variable("EXTEN");
+    if(get_variable("NOCDR") ~= '' or id == '' or dst_num == '') then
+        app["return"]();
+        return;
+    end
+
+    local endpoint_cid = get_variable("PJSIP_ENDPOINT(" .. dst_num .. ",callerid)");
+    local dst_name = endpoint_cid:match('"([^"]+)"');
+    if(dst_name == nil or dst_name == '' or dst_name == dst_num) then
+        app["return"]();
+        return;
+    end
+
+    local data = {}
+    data['action']   = 'dial_dst_name';
+    data['UNIQUEID'] = id;
+    data['linkedid'] = get_variable("CHANNEL(linkedid)");
+    data['dst_num']  = dst_num;
+    data['dst_name'] = dst_name;
+    userevent_return(data)
+
+    return data;
+end
+
+--[[
     Handles the dial end event and collects relevant call information.
 
     Returns:
@@ -2075,6 +2114,7 @@ extensions = {
     interception_start={},
     interception_bridge_result={},
     dial_end={},
+    dial_dst_name={},
     hangup_chan_meetme={},
     unpark_call_timeout={}
 }
@@ -2123,6 +2163,7 @@ extensions.interception_start["_.!"]           = function() if not skip_special_
 -- entirely, so interception attempts stayed open until LINKEDID_END.
 extensions.interception_bridge_result["_.!"]   = function() event_interception_bridge_result() end
 extensions.dial_end["_.!"]                     = function() if not skip_special_exten() then event_dial_end() end end
+extensions.dial_dst_name["_.!"]                = function() if not skip_special_exten() then event_dial_dst_name() end end
 extensions.hangup_chan_meetme["_.!"]            = function() event_hangup_chan_meetme() end
 extensions.unpark_call_timeout["_.!"]          = function() event_unpark_call_timeout() end
 --
