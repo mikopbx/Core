@@ -71,6 +71,80 @@ Object.assign(ExtensionsAPI, {
     },
 
     /**
+     * sessionStorage key prefix for phone representations. The cache holds API answers only;
+     * the prefix also leaves behind entries older builds wrote under the bare number (a CDR
+     * name pinned to the number, or the bare number over an employee's representation).
+     */
+    REPRESENT_CACHE_PREFIX: 'phoneRepresent:v2:',
+
+    /**
+     * Read a cached API representation of a number.
+     * @param {string} number - The phone number
+     * @returns {string|null} The cached representation, or null when absent or unreadable
+     */
+    getCachedRepresent(number) {
+        try {
+            return sessionStorage.getItem(ExtensionsAPI.REPRESENT_CACHE_PREFIX + number);
+        } catch (e) {
+            return null;
+        }
+    },
+
+    /**
+     * Cache an API representation of a number.
+     * @param {string} number - The phone number
+     * @param {string|string[]} represent - The API answer (a string or an array of strings)
+     * @returns {string} The normalized representation
+     */
+    setCachedRepresent(number, represent) {
+        const normalized = Array.isArray(represent) ? (represent[0] || number) : (represent || number);
+        try {
+            sessionStorage.setItem(ExtensionsAPI.REPRESENT_CACHE_PREFIX + number, normalized);
+        } catch (e) {
+            // Storage unavailable or full: rendering does not depend on the cache
+        }
+        return normalized;
+    },
+
+    /**
+     * Drop every cached representation, e.g. after an extension was deleted or changed: the API
+     * answer outranks the CDR name, so a stale entry would be shown on every row of that number.
+     */
+    clearRepresentCache() {
+        try {
+            const staleKeys = [];
+            for (let i = 0; i < sessionStorage.length; i += 1) {
+                const key = sessionStorage.key(i);
+                if (key !== null && key.indexOf(ExtensionsAPI.REPRESENT_CACHE_PREFIX) === 0) {
+                    staleKeys.push(key);
+                }
+            }
+            $.each(staleKeys, (index, key) => sessionStorage.removeItem(key));
+        } catch (e) {
+            // Storage unavailable: nothing cached, nothing to drop
+        }
+    },
+
+    /**
+     * Render a number with its representation. The API answer wins; the row's CDR name is shown
+     * only when the API knows nothing but the number itself (external or unknown numbers).
+     * The CDR-enriched HTML goes to the DOM only: it belongs to this row, not to the number.
+     * @param {HTMLElement} el - The element showing the number
+     * @param {string|null} represent - The API representation, or null when the API returned none
+     * @param {string} number - The phone number
+     */
+    renderRepresent(el, represent, number) {
+        if (represent && represent !== number) {
+            $(el).html(represent);
+            return;
+        }
+        const cdrName = $(el).attr('data-cdr-name');
+        if (ExtensionsAPI.isUsableCdrName(cdrName, number)) {
+            $(el).html(ExtensionsAPI.buildCdrNameHtml(cdrName, number));
+        }
+    },
+
+    /**
      * Get extensions for select dropdown (alias for getForSelect custom method)
      * @param {string} type - Type of extensions ('all', 'internal', 'phones', 'routing')
      * @param {function} callback - Callback function
@@ -434,20 +508,9 @@ Object.assign(ExtensionsAPI, {
         // Iterate through each element and update representations if available
         $preprocessedObjects.each((index, el) => {
             const number = $(el).text();
-            const represent = sessionStorage.getItem(number);
+            const represent = ExtensionsAPI.getCachedRepresent(number);
             if (represent) {
-                const cdrName = $(el).attr('data-cdr-name');
-                if (ExtensionsAPI.isUsableCdrName(cdrName, number)
-                    && represent.indexOf('cdr-caller-name') === -1) {
-                    // CDR name available but cache doesn't have styled format — (re)build it.
-                    // The enriched HTML goes to the DOM only: caching it would pin one row's
-                    // CDR name onto every other row showing the same number.
-                    const enriched = ExtensionsAPI.buildCdrNameHtml(cdrName, number);
-                    $(el).html(enriched);
-                    sessionStorage.setItem(number, number);
-                } else {
-                    $(el).html(represent);
-                }
+                ExtensionsAPI.renderRepresent(el, represent, number);
                 $(el).removeClass(htmlClass);
             } else if (numbers.indexOf(number) === -1) {
                 numbers.push(number);
@@ -461,7 +524,7 @@ Object.assign(ExtensionsAPI, {
 
         // Fetch phone representations using v3 API
         ExtensionsAPI.getPhonesRepresent(numbers, (response) => {
-            ExtensionsAPI.cbAfterGetPhonesRepresent(response, htmlClass);
+            ExtensionsAPI.cbAfterGetPhonesRepresent(response, htmlClass, numbers);
         });
     },
 
@@ -470,44 +533,30 @@ Object.assign(ExtensionsAPI, {
      *
      * @param {Object} response - The response object from the API call.
      * @param {string} htmlClass - The HTML class for element identification.
+     * @param {string[]} requestedNumbers - Numbers this response was requested for.
      */
-    cbAfterGetPhonesRepresent(response, htmlClass) {
-        const $preprocessedObjects = $(`.${htmlClass}`);
-
-        // Check if the response is valid and process elements accordingly
-        if (response !== undefined && response.result === true) {
-            $preprocessedObjects.each((index, el) => {
-                const number = $(el).text();
-                const apiResult = response.data[number];
-                if (apiResult !== undefined) {
-                    // Normalize represent: API may return array or string
-                    let represent = Array.isArray(apiResult.represent)
-                        ? apiResult.represent[0] || number
-                        : apiResult.represent;
-                    // Only the API answer is cacheable. When it is just the plain number
-                    // (external/unknown), the CDR caller name enriches the DOM for this row
-                    // alone — the enriched HTML is never cached, so each row renders its own
-                    // CDR name instead of the first row's one.
-                    const cacheable = represent;
-                    if (represent === number) {
-                        const cdrName = $(el).attr('data-cdr-name');
-                        if (ExtensionsAPI.isUsableCdrName(cdrName, number)) {
-                            represent = ExtensionsAPI.buildCdrNameHtml(cdrName, number);
-                        }
-                    }
-                    $(el).html(represent);
-                    sessionStorage.setItem(number, cacheable);
-                } else {
-                    // Number not in API response at all — try CDR name (DOM only, no caching)
-                    const cdrName = $(el).attr('data-cdr-name');
-                    if (ExtensionsAPI.isUsableCdrName(cdrName, number)) {
-                        const enriched = ExtensionsAPI.buildCdrNameHtml(cdrName, number);
-                        $(el).html(enriched);
-                    }
-                }
-                $(el).removeClass(htmlClass);
-            });
+    cbAfterGetPhonesRepresent(response, htmlClass, requestedNumbers) {
+        if (response === undefined || response.result !== true || !response.data) {
+            // The cells keep their class, the next updatePhonesRepresent() call requests them again
+            return;
         }
+
+        $(`.${htmlClass}`).each((index, el) => {
+            const number = $(el).text();
+            // The table may have been redrawn while the request was in flight. A cell carrying a
+            // number this response does not have belongs to a later request, still in flight:
+            // handling it here would drop its class without a representation to show or to cache.
+            if (requestedNumbers.indexOf(number) === -1) {
+                return;
+            }
+            const apiResult = response.data[number];
+            // Number not in the API response at all: only the CDR name can help (nothing cached)
+            const represent = (apiResult !== undefined && apiResult !== null)
+                ? ExtensionsAPI.setCachedRepresent(number, apiResult.represent)
+                : null;
+            ExtensionsAPI.renderRepresent(el, represent, number);
+            $(el).removeClass(htmlClass);
+        });
     },
 
     /**
@@ -523,8 +572,7 @@ Object.assign(ExtensionsAPI, {
             if (response !== undefined
                 && response.result === true
                 && response.data[number] !== undefined) {
-                // Store the phone representation in session storage
-                sessionStorage.setItem(number, response.data[number].represent);
+                ExtensionsAPI.setCachedRepresent(number, response.data[number].represent);
             }
         });
     },
@@ -534,8 +582,7 @@ Object.assign(ExtensionsAPI, {
      * This method is called from various parts of the system to notify about changes
      */
     cbOnDataChanged() {
-        // Implementation for data change callback
-        // This can be extended to clear caches, refresh dropdowns, etc.
+        ExtensionsAPI.clearRepresentCache();
         if (typeof ExtensionSelector !== 'undefined' && ExtensionSelector.refreshAll) {
             ExtensionSelector.refreshAll();
         }
