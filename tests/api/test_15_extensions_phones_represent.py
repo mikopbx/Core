@@ -47,12 +47,14 @@ def test_alphanumeric_did_is_not_matched_by_its_digits(api_client):
 def test_formatted_number_still_matches(api_client):
     """Formatting characters around an extension number are ignored."""
     ext_number = _first_employee_number(api_client)
-    spaced = f' {ext_number} '
+    # Not spaces: the REST layer trims request strings (BaseController::sanitizeData),
+    # so ' 214 ' arrives as '214' and its response key collapses into the plain number.
+    formatted = f'({ext_number})'
 
-    represent = _represent(api_client, [ext_number, spaced])
+    represent = _represent(api_client, [ext_number, formatted])
 
-    assert represent[spaced] == represent[ext_number], \
-        f"{spaced!r} resolved to {represent[spaced]!r}, expected {represent[ext_number]!r}"
+    assert represent[formatted] == represent[ext_number], \
+        f"{formatted!r} resolved to {represent[formatted]!r}, expected {represent[ext_number]!r}"
 
 
 def test_system_extension_resolves(api_client):
