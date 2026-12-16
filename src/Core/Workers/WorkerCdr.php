@@ -26,7 +26,7 @@ use MikoPBX\Core\System\{BeanstalkClient, Directories, SystemMessages, Util};
 use MikoPBX\Common\Providers\CDRDatabaseProvider;
 use MikoPBX\Common\Providers\DatabaseProviderBase;
 use MikoPBX\Common\Providers\ManagedCacheProvider;
-use MikoPBX\Core\Workers\Libs\WorkerCdr\{ConversionTaskWriter, RecordingPathPolicy};
+use MikoPBX\Core\Workers\Libs\WorkerCdr\{CdrTotals, ConversionTaskWriter, RecordingPathPolicy};
 use Phalcon\Di\Di;
 
 /**
@@ -260,13 +260,14 @@ class WorkerCdr extends WorkerBase
         foreach ($result as $row) {
 
             // Calculate timestamps and durations
-            $start = strtotime($row['start']);
-            $answer = strtotime($row['answer']);
-            $end = strtotime($row['endtime']);
             $dialstatus = trim($row['dialstatus']);
-
-            $duration = max(($end - $start), 0);
-            $billsec = ($end && $answer) ? ($end - $answer) : 0;
+            $totals = CdrTotals::of(
+                (string)$row['start'],
+                (string)$row['answer'],
+                (string)$row['endtime']
+            );
+            $duration = $totals['duration'];
+            $billsec = $totals['billsec'];
 
             // Update disposition based on the billable seconds and dial status
             [$disposition, $row] = $this->setDisposition($billsec, $dialstatus, $row);
@@ -332,16 +333,8 @@ class WorkerCdr extends WorkerBase
     private function setDisposition(int $billsec, string $dialstatus, array $row): array
     {
 
-        // Set the default disposition to 'NOANSWER'
-        $disposition = 'NOANSWER';
-
-        // If the call was answered (billsec > 0), set disposition to 'ANSWERED'
-        if ($billsec > 0) {
-            $disposition = 'ANSWERED';
-        } elseif ('' !== $dialstatus) {
-            // If the dialstatus is 'ANSWERED', keep the disposition as is, otherwise set it to dialstatus
-            $disposition = ($dialstatus === 'ANSWERED') ? $disposition : $dialstatus;
-        }
+        // Answered calls are those with billed time, the others take their dial status
+        $disposition = CdrTotals::disposition($billsec, $dialstatus);
 
         // If recordingfile is set but no audio is behind it (neither the converted file nor a
         // source with audio, and no S3 copy), try to retrieve the recording path from another CDR

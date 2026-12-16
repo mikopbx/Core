@@ -101,9 +101,12 @@ bash tests/Calls/start.sh "" 30
 | 49 | interception-after-queue-agent-answered | As 46, but the agent answers the queue first: the answered leg is hung up and the customer keeps talking to the agent |
 | 50 | interception-cancelled-then-dials-the-extension | As 44, but the leg is cancelled before B answers: the waiting call dials B for the time left and B answers |
 | 51 | interception-wait-timeout-forwards-unanswered | As 44, but B never answers and the ring timeout runs out: the call follows the forwarding on no answer |
+| 52 | interception-leg-outlives-the-call | The customer hangs up before B answers the interception leg; B answers it afterwards. The attempt is closed with the result of its leg, no second, empty row of it is left |
+| 53 | interception-cancelled-after-the-call | As 52, but B's phone drops the leg after the customer has gone |
+| 55 | interception-of-originate-call-ended-first | As 52 for a click2call originate: the row of the attempt leaves the temporary table with the originate call before the leg is over, and is closed with its result |
 | 56 | interception-wait-timeout-forwards-to-extension | As 51, but the forwarding on no answer leads to another extension C, which answers: what the wait for B left on the channel must not keep C from ringing |
 
-Tests 44-51 and 56 call dialplan application 10000101 of the test database (`db/updateDb.php`), which
+Tests 44-56 call dialplan application 10000101 of the test database (`db/updateDb.php`), which
 dials `${ICPT_TEST_DST}@internal` after 3 s the way SmartIVR does: the customer's call arrives on a
 real channel of the PBX, as it does when the IVR dials from an AGI. A test sets the destination with
 `TestCallsBase::setPbxGlobal('ICPT_TEST_DST', <ext>)`; the same helper replaces a forwarding

@@ -698,6 +698,17 @@ function event_interception_bridge_result()
         data['dialstatus'] = get_variable("DIALSTATUS");
     end
 
+    -- The employee answered an interception leg after the call it was started for had ended:
+    -- [interception-bridge] found no channel to take over and hung the leg up before marking it
+    -- as an interception (pt1c_interception). Nothing was bridged: the attempt was cancelled.
+    local interceptedChannel = get_variable("INTECEPTION_CNANNEL");
+    if(data['dialstatus'] == 'ANSWER'
+        and interceptedChannel ~= ''
+        and get_variable("pt1c_interception") ~= '1'
+        and get_variable("CHANNEL_EXISTS(" .. interceptedChannel .. ")") ~= '1') then
+        data['dialstatus'] = 'CANCEL';
+    end
+
     if(data['dialstatus'] == 'ANSWER') then
         data['dialstatus']   = 'ANSWERED';
         -- Respond as answered; this call won't appear in the final CDR.
