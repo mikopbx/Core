@@ -271,7 +271,13 @@ class ExtensionsConf extends AsteriskConfigClass
             'same => n,ExecIf($["${DST_CONTACT}x" != "x"]?Dial(${DST_CONTACT},${ringlength},'
             . 'TtekKHhb(originate-create-channel,${EXTEN},1)'
             . 'U(originate-answer-channel^${MASTER_CHANNEL(CHANNEL)}),s,1)))' . PHP_EOL .
-            'exten => _[hit],1,Gosub(interception_bridge_result,${EXTEN},1)' . PHP_EOL."\t".
+            // The intercepted call may be waiting for this extension in [interception-wait]: hand it the
+            // result of the interception leg (BUSY = the employee declined).
+            'exten => _[hit],1,GotoIf($["${INTECEPTION_CNANNEL}x" == "x" || "${number}x" == "x"]?result)'
+            . PHP_EOL . "\t" .
+            'same => n,ExecIf($["${CHANNEL_EXISTS(${INTECEPTION_CNANNEL})}" == "1"]'
+            . '?Set(EXPORT(${INTECEPTION_CNANNEL},INTERCEPTION_RESULT_${number})=${DIALSTATUS}))' . PHP_EOL . "\t" .
+            'same => n(result),Gosub(interception_bridge_result,${EXTEN},1)' . PHP_EOL . "\t" .
             'same => n,Hangup' . PHP_EOL.PHP_EOL.
 
             '[set-auto-answer-header]' . PHP_EOL .

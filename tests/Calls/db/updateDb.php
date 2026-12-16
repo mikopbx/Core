@@ -3,6 +3,7 @@
 require_once 'Globals.php';
 use MikoPBX\Common\Models\CallQueueMembers;
 use MikoPBX\Common\Models\CallQueues;
+use MikoPBX\Common\Models\DialplanApplications;
 use MikoPBX\Common\Models\ExtensionForwardingRights;
 use MikoPBX\Common\Models\Extensions;
 use MikoPBX\Common\Models\Sip;
@@ -56,26 +57,34 @@ if ($callWaiting !== null && $callWaiting->accept_multiple_calls !== '1') {
     $callWaiting->save();
 }
 
-// Tests 18+ transfer to this ring-all queue; C (241) and D (242) are its agents.
-$queueNumber = '2200';
-if (CallQueues::findFirst(['extension = :ext:', 'bind' => ['ext' => $queueNumber]]) === null) {
+// Ring-all queues with the agents C (241) and D (242).
+//   2200: the caller hears ringing; tests 18+ transfer to it.
+//   2201: the queue answers and plays music on hold; tests 46 and 49 intercept a call waiting in it.
+$testQueues = [
+    '2200' => ['Test transfer queue', 'ringing'],
+    '2201' => ['Test MOH queue', 'moh'],
+];
+foreach ($testQueues as $queueNumber => [$queueName, $callerHear]) {
+    if (CallQueues::findFirst(['extension = :ext:', 'bind' => ['ext' => $queueNumber]]) !== null) {
+        continue;
+    }
     $extension = new Extensions();
     $extension->type = Extensions::TYPE_QUEUE;
     $extension->number = $queueNumber;
-    $extension->callerid = 'Test transfer queue';
+    $extension->callerid = $queueName;
     $extension->show_in_phonebook = '1';
     $extension->public_access = '1';
     $extension->save();
 
     $queue = new CallQueues();
     $queue->uniqid = CallQueues::generateUniqueID(Extensions::PREFIX_QUEUE);
-    $queue->name = 'Test transfer queue';
+    $queue->name = $queueName;
     $queue->extension = $queueNumber;
     $queue->strategy = 'ringall';
     $queue->seconds_to_ring_each_member = '15';
     $queue->seconds_for_wrapup = '0';
     $queue->recive_calls_while_on_a_call = '1';
-    $queue->caller_hear = 'ringing';
+    $queue->caller_hear = $callerHear;
     $queue->save();
 
     foreach (['241', '242'] as $priority => $agent) {
@@ -85,6 +94,33 @@ if (CallQueues::findFirst(['extension = :ext:', 'bind' => ['ext' => $queueNumber
         $member->priority = (string)$priority;
         $member->save();
     }
+}
+
+// A dialplan application that dials an extension the way the IVR does (SmartIVR): the customer's
+// call arrives on a real channel of the PBX, which dials Local/<ext>@internal. The extension is
+// taken from the global ICPT_TEST_DST, which tests 44-49 set for themselves. Used by the tests of
+// the interception wait and of the interception of an answered call.
+$ivrDialExtension = '10000101';
+if (DialplanApplications::findFirst(['extension = :ext:', 'bind' => ['ext' => $ivrDialExtension]]) === null) {
+    $extension = new Extensions();
+    $extension->type = Extensions::TYPE_DIALPLAN_APPLICATION;
+    $extension->number = $ivrDialExtension;
+    $extension->callerid = 'Test IVR dial';
+    $extension->show_in_phonebook = '0';
+    $extension->public_access = '0';
+    $extension->save();
+
+    $application = new DialplanApplications();
+    $application->uniqid = DialplanApplications::generateUniqueID(Extensions::PREFIX_DIALPLAN);
+    $application->extension = $ivrDialExtension;
+    $application->name = 'Test IVR dial';
+    $application->type = 'plaintext';
+    $application->applicationlogic = base64_encode(
+        '1,Wait(3)' . "\n"
+        . 'n,Dial(Local/${ICPT_TEST_DST}@internal/n,40,TtekKHhU(dial_answer)b(dial_create_chan,s,1))' . "\n"
+        . 'n,Hangup()'
+    );
+    $application->save();
 }
 
 SIPConf::reload();

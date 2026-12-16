@@ -1010,6 +1010,60 @@ end
     for an unknown endpoint: call this only after [internal-users] has checked that the
     endpoint ${EXTEN} exists.
 ]]
+--[[
+    Tells [interception-wait] whether the extension is busy only with interception legs of this call.
+
+    An interception leg rings the extension on behalf of the channel named by its
+    INTECEPTION_CNANNEL. The channels of extension EXTEN (endpoints EXTEN, EXTEN-WS, EXTEN-TLS)
+    are interception legs of the call running this dialplan when the channel each of them
+    intercepts belongs to the same linkedid.
+
+    Sets ICPT_STATE:
+    - legs: every channel of the extension is an interception leg of this call that still rings;
+      ICPT_OWNER is the intercepted channel, which holds INTERCEPTION_RESULT_<EXTEN>;
+    - foreign: the extension has a channel of another call;
+    - none: no channel found, the extension is busy for another reason.
+]]
+function interception_busy_state()
+    local exten = get_variable("EXTEN");
+    local state = 'none';
+    local owner = '';
+    local channels = '';
+    local legs = '';
+    -- Endpoint names are extension numbers; anything else cannot be put into the regex safely.
+    if(exten:match('^[0-9]+$') ~= nil)then
+        local linkedId = get_variable("CHANNEL(linkedid)");
+        legs = " call " .. linkedId .. " legs:";
+        channels = get_variable("CHANNELS(^PJSIP/" .. exten .. "(-WS|-TLS)?-[0-9a-f]+$)");
+        for chan in channels:gmatch("%S+") do
+            local target = get_variable("IMPORT(" .. chan .. ",INTECEPTION_CNANNEL)");
+            local targetCall = '';
+            if(target ~= '')then
+                targetCall = get_variable("IMPORT(" .. target .. ",CHANNEL(linkedid))");
+            end
+            -- An answered leg is a conversation of the extension, not a call ringing it.
+            local legState = get_variable("IMPORT(" .. chan .. ",CHANNEL(state))");
+            legs = legs .. " " .. chan .. "->" .. target .. "(" .. targetCall .. "," .. legState .. ")";
+            if(targetCall ~= '' and targetCall == linkedId and legState ~= 'Up')then
+                owner = target;
+                if(state == 'none')then
+                    state = 'legs';
+                end
+            else
+                state = 'foreign';
+                break;
+            end
+        end
+    end
+    if(state ~= 'legs')then
+        owner = '';
+    end
+    set_variable("ICPT_STATE", state);
+    set_variable("ICPT_OWNER", owner);
+    app["NoOp"]("Interception state of " .. exten .. ": " .. state .. " channels=" .. channels .. legs);
+    app["return"]();
+end
+
 function event_dial_dst_name()
     local id = get_variable("pt1c_UNIQUEID");
     local dst_num = get_variable("EXTEN");
@@ -1221,6 +1275,14 @@ function event_dial_answer()
             app["NoOp"]('EXPORT ANSWER state');
         end
         set_variable("MASTER_CHANNEL(M_DIALSTATUS)", 'ANSWER');
+        -- A real channel answered (a phone or a trunk), not a Local chain: [interception-bridge]
+        -- must not take this call away. A Local answer keeps the old meaning of ANSWER alone.
+        if(string.lower(data['agi_channel']):find("local/") == nil)then
+            if(chanExists == "1")then
+                set_variable('EXPORT('..get_variable("FROM_CHAN")..',M_ANSWER_HARD)', '1')
+            end
+            set_variable("MASTER_CHANNEL(M_ANSWER_HARD)", '1');
+        end
         set_variable("MASTER_CHANNEL(M_TIMEOUT_CHANNEL)", '');
 
         local disableAnnonceIn  = get_variable('MASTER_CHANNEL(DISABLE_ANNONCE)');
@@ -1635,6 +1697,14 @@ function event_hangup_chan()
 
     -- Read IVR DTMF digits for hangup event (used when caller hangs up during IVR)
     data['ivr_dtmf'] = get_variable("IVR_DTMF");
+
+    -- This leg waited for an interception leg ([interception-wait]) and the interception took
+    -- the call away: [interception-bridge] marks the intercepted channel as answered before it
+    -- bridges. The leg's own row would stay in the call history as a missed call.
+    local icptCall = get_variable("ICPT_CALL");
+    if(icptCall ~= '' and get_variable("IMPORT(" .. icptCall .. ",M_ANSWER_HARD)") == '1')then
+        data['interception_taken'] = '1';
+    end
 
     -- Retrieve the verbose call ID and append the original call ID if available
     data['verbose_call_id']	= get_variable("CHANNEL(callid)");
@@ -2115,6 +2185,7 @@ extensions = {
     interception_bridge_result={},
     dial_end={},
     dial_dst_name={},
+    interception_busy_state={},
     hangup_chan_meetme={},
     unpark_call_timeout={}
 }
@@ -2164,6 +2235,7 @@ extensions.interception_start["_.!"]           = function() if not skip_special_
 extensions.interception_bridge_result["_.!"]   = function() event_interception_bridge_result() end
 extensions.dial_end["_.!"]                     = function() if not skip_special_exten() then event_dial_end() end end
 extensions.dial_dst_name["_.!"]                = function() if not skip_special_exten() then event_dial_dst_name() end end
+extensions.interception_busy_state["_.!"]      = function() if not skip_special_exten() then interception_busy_state() end end
 extensions.hangup_chan_meetme["_.!"]            = function() event_hangup_chan_meetme() end
 extensions.unpark_call_timeout["_.!"]          = function() event_unpark_call_timeout() end
 --

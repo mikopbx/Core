@@ -56,6 +56,7 @@ class ActionHangupChan
             $channels = [];
             $transfer_calls = [];
 
+            self::dropTakenInterceptionWaitLeg($data);
             self::closeUncreatedLocalLeg($data);
 
             // Hangup channel for end calls.
@@ -82,6 +83,35 @@ class ActionHangupChan
             unset($worker->mixMonitorChannels[$data['agi_channel']]);
         }
         unset($worker->channelAnswerTimes[$data['agi_channel']]);
+    }
+
+    /**
+     * Drops the dial row of a leg that waited for an interception leg and was taken away, see
+     * InterceptionWaitLegPolicy. It has no destination channel, so closeUncreatedLocalLeg() would
+     * otherwise close it as a missed call.
+     *
+     * @param array $data The data containing call details.
+     *
+     * @return void
+     */
+    private static function dropTakenInterceptionWaitLeg(array $data): void
+    {
+        $uniqueId = (string)($data['UNIQUEID'] ?? '');
+        if (($data['interception_taken'] ?? '') !== '1' || $uniqueId === '') {
+            return;
+        }
+        $rows = CallDetailRecordsTmp::find([
+            'linkedid=:linkedid: AND UNIQUEID=:id:',
+            'bind' => [
+                'linkedid' => $data['linkedid'],
+                'id' => $uniqueId,
+            ],
+        ]);
+        foreach ($rows as $row) {
+            if (InterceptionWaitLegPolicy::isTakenWait($row, $data) && !$row->delete()) {
+                SystemMessages::sysLogMsg('Action_hangup_chan', implode(' ', $row->getMessages()), LOG_DEBUG);
+            }
+        }
     }
 
     /**

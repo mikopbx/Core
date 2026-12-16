@@ -93,13 +93,7 @@ class InternalContexts extends AsteriskConfigClass
         $conf .= 'same => n,ExecIf($["${BLINDTRANSFER}x" != "x"]?AGI(check_redirect.php,${BLINDTRANSFER}))' . "\n\t";
         $conf .= "same => n,Playback(pbx-invalid,noanswer) \n\n";
 
-        // Set answer state.
-        $conf .= "[set-answer-state]" . PHP_EOL;
-        $conf .= 'exten => _.!,1,ExecIf($["${CHANNEL_EXISTS(${FROM_CHAN})}" == "0"]?return)' . PHP_EOL . "\t";
-        $conf .= 'same => n,Set(EXPORT(${FROM_CHAN},MASTER_CHANNEL(M_DIALSTATUS))=ANSWER)' . PHP_EOL . "\t";
-        $conf .= 'same => n,Set(EXPORT(${FROM_CHAN},M_DIALSTATUS)=ANSWER)' . PHP_EOL . "\t";
-        $conf .= 'same => n,return' . PHP_EOL;
-        $conf .= 'exten => _[hit],1,Hangup()' . PHP_EOL . PHP_EOL;
+        $conf .= self::generateSetAnswerState();
 
         // Set dial contacts.
         $conf .= '[set-dial-contacts]' . PHP_EOL .
@@ -137,6 +131,48 @@ class InternalContexts extends AsteriskConfigClass
 
         // Return the assembled dialplan configuration.
         return $conf;
+    }
+
+    /**
+     * Generates [set-answer-state], which marks the calling channel FROM_CHAN as answered.
+     *
+     * Its callers (voicemail, conferences, a completed interception) answer for good, so the call is
+     * also marked M_ANSWER_HARD: [interception-bridge] must not take it.
+     *
+     * @return string The generated context.
+     */
+    private static function generateSetAnswerState(): string
+    {
+        return '[set-answer-state]' . PHP_EOL
+            . 'exten => _.!,1,ExecIf($["${CHANNEL_EXISTS(${FROM_CHAN})}" == "0"]?return)' . PHP_EOL . "\t"
+            . 'same => n,Set(EXPORT(${FROM_CHAN},MASTER_CHANNEL(M_DIALSTATUS))=ANSWER)' . PHP_EOL . "\t"
+            . 'same => n,Set(EXPORT(${FROM_CHAN},M_DIALSTATUS)=ANSWER)' . PHP_EOL . "\t"
+            . 'same => n,Gosub(set-answer-mark,s,1(ANSWER_HARD,1))' . PHP_EOL . "\t"
+            . 'same => n,return' . PHP_EOL
+            . 'exten => _[hit],1,Hangup()' . PHP_EOL
+            . self::generateSetAnswerMark();
+    }
+
+    /**
+     * Generates [set-answer-mark]. ARG1 is the mark name, ARG2 its value (empty clears it).
+     *
+     * Marks whether the calling channel FROM_CHAN was answered for good (ANSWER_HARD: a person,
+     * voicemail, a conference) or only by a queue playing music on hold (ANSWER_SOFT). The mark
+     * lands where lua event_dial_answer() puts M_DIALSTATUS as well: on FROM_CHAN, on its master
+     * channel and on the master channel of this one, so [interception-bridge] finds it on the
+     * intercepted channel whichever channel of the call is the master.
+     *
+     * @return string The generated context.
+     */
+    private static function generateSetAnswerMark(): string
+    {
+        return '[set-answer-mark]' . PHP_EOL
+            . 'exten => s,1,ExecIf($["${CHANNEL_EXISTS(${FROM_CHAN})}" == "1"]'
+            . '?Set(EXPORT(${FROM_CHAN},MASTER_CHANNEL(M_${ARG1}))=${ARG2}))' . PHP_EOL . "\t"
+            . 'same => n,ExecIf($["${CHANNEL_EXISTS(${FROM_CHAN})}" == "1"]'
+            . '?Set(EXPORT(${FROM_CHAN},M_${ARG1})=${ARG2}))' . PHP_EOL . "\t"
+            . 'same => n,Set(MASTER_CHANNEL(M_${ARG1})=${ARG2})' . PHP_EOL . "\t"
+            . 'same => n,Return()' . PHP_EOL . PHP_EOL;
     }
 
     /**
@@ -460,6 +496,11 @@ class InternalContexts extends AsteriskConfigClass
         $conf .= 'exten => _' . $this->extensionPattern . ',1,ExecIf($[0${Q_TIMEOUT_' . '${EXTEN}} > 0]?Wait(${Q_TIMEOUT_' . '${EXTEN}}))' . " \n\t";
         // Set channel hangup handler and execute other operations
         $conf .= 'same => n,Set(CHANNEL(hangup_handler_wipe)=hangup_handler,s,1)' . " \n\t";
+        // A forwarding comes back here on the same channel for its target: whether the extension
+        // dialled before was busy, and what [interception-wait] left for it, do not apply to it.
+        $conf .= 'same => n,Set(IS_BUSY=${EMPTY_VAR})' . " \n\t";
+        $conf .= 'same => n,Set(ICPT_OUTCOME=${EMPTY_VAR})' . " \n\t";
+        $conf .= 'same => n,Set(ICPT_CALL=${EMPTY_VAR})' . " \n\t";
         $conf .= 'same => n,ExecIf($["${ISTRANSFER}x" != "x"]?Set(SIPADDHEADER01=${EMPTY_VAR})' . " \n\t";
         $conf .= 'same => n,ExecIf($["${CHANNEL(channeltype)}" == "Local"]?Gosub(set_orign_chan,s,1))' . " \n\t";
 
@@ -475,11 +516,23 @@ class InternalContexts extends AsteriskConfigClass
                 . ' || "${DEVICE_STATE(' . $this->technology . '/${EXTEN}-TLS)}" == "BUSY"';
         }
         $conf .= 'same => n,ExecIf($[' . $busyCheck . ']?Set(IS_BUSY=1))' . " \n\t";
+        // Busy only because an interception leg of this same call rings the extension: wait for
+        // that leg instead of forwarding as busy, see ExtensionsInterception::generateInterceptionWait().
+        $conf .= 'same => n,ExecIf($["${IS_BUSY}" == "1" && "${QUEUE_SRC_CHAN}x" == "x" && "${ISTRANSFER}x" == "x"]'
+            . '?Gosub(interception-wait,${EXTEN},1))' . " \n\t";
+        // Back from the wait the call was not taken away: the channel is not waiting for the leg any
+        // more, and a later answer by someone else must not drop the row of this dial on hangup.
+        $conf .= 'same => n,Set(ICPT_CALL=${EMPTY_VAR})' . " \n\t";
+        $conf .= 'same => n,ExecIf($["${ICPT_OUTCOME}" == "retry" || "${ICPT_OUTCOME}" == "noanswer"]'
+            . '?Set(IS_BUSY=${EMPTY_VAR}))' . " \n\t";
+        $conf .= 'same => n,ExecIf($["${ICPT_OUTCOME}" == "noanswer"]?Set(DIALSTATUS=NOANSWER))' . " \n\t";
+        $conf .= 'same => n,GotoIf($["${ICPT_OUTCOME}" == "noanswer"]?fw_start)' . " \n\t";
         $conf .= 'same => n,ExecIf($["${IS_BUSY}" == "1"]?Set(DIALSTATUS=BUSY))' . " \n\t";
         // A busy extension is never dialled, so dial_create_chan does not name it in the CDR.
         // Safe here: the PJSIP_ENDPOINT() auth check above sent unknown extensions away.
-        $conf .= 'same => n,ExecIf($["${IS_BUSY}" == "1" && "${QUEUE_SRC_CHAN}x" == "x" && "${ISTRANSFER}x" == "x"]'
-            . '?Gosub(dial_dst_name,${EXTEN},1))' . " \n\t";
+        // [interception-wait] has named it already when it waited.
+        $conf .= 'same => n,ExecIf($["${IS_BUSY}" == "1" && "${QUEUE_SRC_CHAN}x" == "x" && "${ISTRANSFER}x" == "x"'
+            . ' && "${ICPT_OUTCOME}x" == "x"]?Gosub(dial_dst_name,${EXTEN},1))' . " \n\t";
         $conf .= 'same => n,GotoIf($["${IS_BUSY}" == "1" && "${QUEUE_SRC_CHAN}x" == "x"]?fw_start)' . " \n\t";
 
         // Determine call length and handle custom dialplan execution
@@ -487,6 +540,12 @@ class InternalContexts extends AsteriskConfigClass
         $conf .= 'same => n,ExecIf($["${ringlength}x" == "x"]?Set(ringlength=600))' . " \n\t";
         // If no forwarding destination is configured, don't apply ring timeout — let the phone ring indefinitely
         $conf .= 'same => n,ExecIf($["${FW_${EXTEN}}x" == "x"]?Set(ringlength=600))' . " \n\t";
+        // After waiting for an interception leg, ring only for the time left of the same timeout.
+        $conf .= 'same => n,ExecIf($["${ICPT_OUTCOME}" == "retry"]?Set(ringlength=$[${ICPT_DEADLINE} - ${EPOCH}]))'
+            . " \n\t";
+        $conf .= 'same => n,ExecIf($["${ICPT_OUTCOME}" == "retry" && ${ringlength} < 1]?Set(DIALSTATUS=NOANSWER))'
+            . " \n\t";
+        $conf .= 'same => n,GotoIf($["${ICPT_OUTCOME}" == "retry" && ${ringlength} < 1]?fw_start)' . " \n\t";
         $conf .= 'same => n,ExecIf($["${QUEUE_SRC_CHAN}x" != "x" && "${ISTRANSFER}x" == "x"]?Set(ringlength=600))' . " \n\t";
         $conf .= 'same => n,ExecIf($["${QUEUE_SRC_CHAN}x" != "x"]?Set(DIAL_QUEUE_OPTIONS=i))' . " \n\t";
 

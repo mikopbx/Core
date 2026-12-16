@@ -652,6 +652,66 @@ class TestCallsBase {
         Processes::mwExec("$asterisk -rx " . escapeshellarg("dialplan remove context $context"));
     }
 
+    /**
+     * Sets a global variable of the tested PBX for the duration of a test, e.g. the forwarding
+     * FW_BUSY_<ext>, which lives in [globals] of extensions.conf. The value lives in memory only and
+     * the next dialplan reload brings back the generated one, which on a shared PBX may be far
+     * away: the value the global had before is put back when the test script ends, however it
+     * ends (executeTest() leaves by exit(), which skips finally blocks but not shutdown functions).
+     * The test stops when the value cannot be set. It must not contain spaces, quotes or a dollar
+     * sign.
+     */
+    public static function setPbxGlobal(string $name, string $value): void
+    {
+        static $restore = [];
+        if (!array_key_exists($name, $restore)) {
+            $restore[$name] = self::readPbxGlobal($name);
+            register_shutdown_function(static function () use ($name, &$restore): void {
+                self::writePbxGlobal($name, $restore[$name]);
+            });
+        }
+        if (!self::writePbxGlobal($name, $value)) {
+            exit(1);
+        }
+    }
+
+    /**
+     * The value of a global variable of the tested PBX, empty when it is not set.
+     */
+    private static function readPbxGlobal(string $name): string
+    {
+        $asterisk = Util::which(PBX::PROC_NAME);
+        $out = [];
+        Processes::mwExec("$asterisk -rx " . escapeshellarg("dialplan show globals"), $out);
+        foreach ($out as $line) {
+            if (str_starts_with(trim($line), "$name=")) {
+                return trim(substr(trim($line), strlen($name) + 1));
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * Sets a global variable of the tested PBX and checks it took.
+     */
+    private static function writePbxGlobal(string $name, string $value): bool
+    {
+        if (preg_match('/^[A-Za-z0-9_*#+-]*$/', $value) !== 1) {
+            self::printError("PBX global $name: unsupported value '$value'");
+            return false;
+        }
+        $asterisk = Util::which(PBX::PROC_NAME);
+        $setValue = $value === '' ? '""' : $value;
+        Processes::mwExec("$asterisk -rx " . escapeshellarg("dialplan set global $name $setValue"));
+        if (self::readPbxGlobal($name) !== $value) {
+            self::printError("PBX global $name was not set to '$value'");
+            return false;
+        }
+
+        return true;
+    }
+
     private function invokeWait($rule):void{
         [$action, $time] = $rule;
         if($action !== self::ACTION_WAIT && !is_numeric($time)){

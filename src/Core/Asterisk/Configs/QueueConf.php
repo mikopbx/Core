@@ -93,7 +93,9 @@ class QueueConf extends AsteriskConfigClass
     {
         // Generate internal numbering plan.
         $conf = PHP_EOL . "[queue_agent_answer]" . PHP_EOL;
-        $conf .= 'exten => s,1,Gosub(queue_answer,${EXTEN},1)' . PHP_EOL . "\t";
+        // An agent took the call, whatever its route (phone, mobile, trunk): no interception from now on.
+        $conf .= 'exten => s,1,Gosub(set-answer-mark,s,1(ANSWER_HARD,1))' . PHP_EOL . "\t";
+        $conf .= 'same => n,Gosub(queue_answer,${EXTEN},1)' . PHP_EOL . "\t";
         $conf .= "same => n,Return()" . PHP_EOL . PHP_EOL;
 
         return $conf;
@@ -165,6 +167,8 @@ class QueueConf extends AsteriskConfigClass
             } else {
                 // We answer if you need MOH
                 $queue_ext_conf .= "same => n,Answer() \n\t";
+                // Nobody talks to the caller yet: an interception may still take the call (ExtensionsInterception).
+                $queue_ext_conf .= 'same => n,Gosub(set-answer-mark,s,1(ANSWER_SOFT,1))' . "\n\t";
             }
             $queue_ext_conf .= 'same => n,GosubIf($["${DIALPLAN_EXISTS(queue-pre-dial-custom,${EXTEN},1)}" == "1"]?queue-pre-dial-custom,${EXTEN},1)' . "\n\t";
             $queue_ext_conf .= 'same => n,Gosub(queue_start,${EXTEN},1)' . "\n\t";
@@ -229,6 +233,10 @@ class QueueConf extends AsteriskConfigClass
             }
             $queue_ext_conf .= "same => n,Queue({$queue['uniqid']},kT$options,,,$ringLength,,queue_agent_answer$ruleArg) \n\t";
             $queue_ext_conf .= 'same => n,Set(__QUEUE_SRC_CHAN=${EMPTY})' . "\n\t";
+            if ($callerHear !== 'ringing') {
+                // The caller left the queue: whatever answers next is not a waiting queue.
+                $queue_ext_conf .= 'same => n,Gosub(set-answer-mark,s,1(ANSWER_SOFT,))' . "\n\t";
+            }
             // Notify about the end of the queue.
             $queue_ext_conf .= 'same => n,Gosub(queue_end,${EXTEN},1)' . "\n\t";
             if ($timeoutExtension !== '') {

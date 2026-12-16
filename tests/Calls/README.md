@@ -93,6 +93,26 @@ bash tests/Calls/start.sh "" 30
 | 41 | call-A-to-B-blind-refer-A-to-C | A blind transfer made by the phone (REFER without Replaces): the `aNum->bNum` row ends at the transfer with its recording, `bNum->cNum` gets its own row and recording |
 | 42 | originate-A-to-B-pickup-by-C-call-C-to-D-refer-C-to-B-to-D | Click2call A -> B taken by C with `*8A` (CTI pickup), then C's phone calls D and transfers by REFER: one `dNum->bNum` row with the recording |
 | 43 | call-B-to-C-call-A-to-busy-C-call-A-to-off | A calls C while C talks to B (busy, no Dial), then the unregistered offNum (no contacts, no Dial): both missed rows still carry the employee's `dst_name`, the busy one stays `BUSY` |
+| 44 | interception-wait-ivr-dials-the-same-extension | A CTI interception leg rings B and the customer's call dials B from the IVR meanwhile: `[internal-users]` waits for the leg instead of forwarding the call as busy, B's answer joins the customer and B. The busy forwarding of B leads to a queue that answers: without the wait it took the call and the answered leg was dropped |
+| 45 | interception-declined-forwards-as-busy | As 44, but B declines the leg: the waiting call follows the busy forwarding of B and B is not dialled again |
+| 46 | interception-takes-call-waiting-in-a-moh-queue | The customer waits in a queue that answered for music on hold; B answers the interception leg and the call is taken out of the queue |
+| 47 | interception-leg-on-a-really-busy-extension | B talks to D when an interception leg rings B and the customer's IVR dial reaches B too: B is busy for real, the dial ends with Busy() as in 43 |
+| 48 | interception-after-voicemail-answered | Voicemail has answered the call: the interception leg B answered is hung up and the recording goes on |
+| 49 | interception-after-queue-agent-answered | As 46, but the agent answers the queue first: the answered leg is hung up and the customer keeps talking to the agent |
+| 50 | interception-cancelled-then-dials-the-extension | As 44, but the leg is cancelled before B answers: the waiting call dials B for the time left and B answers |
+| 51 | interception-wait-timeout-forwards-unanswered | As 44, but B never answers and the ring timeout runs out: the call follows the forwarding on no answer |
+| 56 | interception-wait-timeout-forwards-to-extension | As 51, but the forwarding on no answer leads to another extension C, which answers: what the wait for B left on the channel must not keep C from ringing |
+
+Tests 44-51 and 56 call dialplan application 10000101 of the test database (`db/updateDb.php`), which
+dials `${ICPT_TEST_DST}@internal` after 3 s the way SmartIVR does: the customer's call arrives on a
+real channel of the PBX, as it does when the IVR dials from an AGI. A test sets the destination with
+`TestCallsBase::setPbxGlobal('ICPT_TEST_DST', <ext>)`; the same helper replaces a forwarding
+(`FW_BUSY_<ext>`, `FW_UNAV_<ext>`). It puts the previous value back when the script ends, in a
+shutdown function: `executeTest()` leaves by `exit()`, which skips `finally` blocks.
+Queue 2201 of the test database answers and plays music on hold; tests 46 and 49 send a call to it
+through the forwarding on unavailable of `offNum`. The interception is started with
+`ACTION_INTERCEPTION_ORIGINATE` naming `aNum` as the owner of the intercepted channel.
+
 
 Test 09 registers `offNum` on the PBX for the duration of the call with `Scripts/hung-phone.php`: a
 contact that answers OPTIONS but never an INVITE (a phone that lost its network after registering). Any
