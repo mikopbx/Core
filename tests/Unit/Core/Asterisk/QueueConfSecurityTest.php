@@ -43,7 +43,7 @@ final class QueueConfSecurityFixture extends QueueConf
     {
     }
 
-    public function getQueueData(): array
+    public function getQueueData(bool $logSkipped = false): array
     {
         return [$this->queue];
     }
