@@ -881,6 +881,93 @@ class TestWafBodyScanMethods:
             assert response.json()['result'] is True
 
 
+@pytest.mark.security
+class TestWafBodyScanBypasses:
+    """Live image: size, media-type and encoding bypasses of #1230/#1239 stay closed.
+
+    waf-body-methods.lua covers the same cases on the function; these catch a
+    packaging or nginx config drift. Raw bytes, so requests sets no Content-Type
+    when the case passes None.
+    """
+
+    MULTIPART = 'multipart/form-data; boundary=b'
+
+    @staticmethod
+    def _send(api_client, method, content_type, data):
+        headers = {'Authorization': api_client._get_headers()['Authorization']}
+        if content_type is not None:
+            headers['Content-Type'] = content_type
+        return api_client.session.request(
+            method, f'{API_URL}/system:ping', headers=headers, timeout=30,
+            verify=False, allow_redirects=False, data=data,
+        )
+
+    @staticmethod
+    def _blocked(response):
+        return response.status_code == HTTP_FORBIDDEN and response.text.strip() == 'Security violation detected'
+
+    @staticmethod
+    def _reached_app(response):
+        # POST system:ping has no route: only the REST router's notFound envelope proves PHP answered.
+        try:
+            messages = response.json()['messages']['error']
+        except (ValueError, KeyError, TypeError):
+            return False
+        return response.status_code == 404 and 'Endpoint not found' in messages
+
+    @pytest.fixture(autouse=True)
+    def _body_scan_active(self, api_client):
+        # The scan is off for localhost clients and the relaxed preset; TestWafBodyScanMethods
+        # still fails hard there, these cases only skip. Any answer but the router's 404 fails.
+        probe = self._send(api_client, 'POST', 'application/json', b'{"a":"../x"}')
+        if self._blocked(probe):
+            return
+        clean = self._send(api_client, 'POST', 'application/json', b'{"a":"x"}')
+        assert self._reached_app(probe) and self._reached_app(clean), probe.text[:200]
+        pytest.skip(f'WAF body scan inactive (probe passed with {probe.status_code})')
+
+    def _assert_passes_like_clean(self, api_client, method, content_type, data, clean):
+        """The router answers both the clean body and the payload: the WAF let the payload through."""
+        baseline = self._send(api_client, method, content_type, clean)
+        assert self._reached_app(baseline), f'{baseline.status_code} {baseline.text[:200]}'
+        response = self._send(api_client, method, content_type, data)
+        assert self._reached_app(response), f'{response.status_code} {response.text[:200]}'
+
+    @pytest.mark.parametrize('method,content_type,data', [
+        ('POST', 'application/json', b'{"a":"' + b' ' * 70000 + b'../x"}'),
+        ('PUT', 'application/json', b'{"a":"\\u002e\\u002E/etc"}'),
+        ('PATCH', 'application/json', b'{"a":"x\\u0000"}'),
+        ('PUT', 'application/json', b'{"q":"drop\\ntable x"}'),
+        ('POST', 'application/json; x=multipart', b'{"a":"../x"}'),
+        ('POST', 'multipart/form-data; x=application/json', b'{"a":"../x"}'),
+        ('PUT', MULTIPART, b'--b\r\nContent-Disposition: form-data; name="a"\r\n\r\n../x\r\n--b--\r\n'),
+        ('PUT', 'text/plain', b'a=%2e%2e%2fetc'),
+        ('PATCH', None, b'a=%2e%2e%2fetc'),
+        ('DELETE', 'application/x-www-form-urlencoded', b'a=%2e%2e%2fetc'),
+        ('DELETE', 'application/json', b'{"a":"\\u002e\\u002e/etc"}'),
+    ], ids=[
+        'padded-64k', 'json-u-escape', 'json-u-null', 'json-n-sql',
+        'json-substring-multipart', 'multipart-json-param', 'multipart-put', 'text-plain-percent',
+        'no-type-percent', 'delete-form-percent', 'delete-json-u-escape',
+    ])
+    def test_bypass_blocked(self, api_client, method, content_type, data):
+        response = self._send(api_client, method, content_type, data)
+        assert self._blocked(response), f'{response.status_code} {response.text[:200]}'
+
+    def test_clean_json_escapes_pass(self, api_client):
+        self._assert_passes_like_clean(
+            api_client, 'POST', 'application/json',
+            b'{"a":"line\\nnext \\u00e9 50%"}', b'{"a":"plain"}',
+        )
+
+    def test_multipart_post_not_scanned(self, api_client):
+        """Uploads stay unscanned: accepted gap for multipart POST text fields (#1239)."""
+        part = b'--b\r\nContent-Disposition: form-data; name="a"\r\n\r\n%s\r\n--b--\r\n'
+        self._assert_passes_like_clean(
+            api_client, 'POST', self.MULTIPART, part % b'../x', part % b'plain',
+        )
+
+
 # ============================================================================
 # 7. WAF SQL scan runs in linear time (#1238)
 # ============================================================================
