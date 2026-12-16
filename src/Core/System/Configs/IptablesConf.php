@@ -49,6 +49,9 @@ class IptablesConf extends Injectable
     // Path to the SIP scanner User-Agent blacklist file.
     private const string SIP_SCANNER_AGENTS_CONF = '/etc/asterisk/sip_scanner_useragents.conf';
 
+    // A runtime reload longer than this points to a broken host (DNS, egress, module hooks).
+    private const float SLOW_PROFILE_SECONDS = 5.0;
+
     // Indicates if the firewall is enabled.
     private bool $firewall_enable;
 
@@ -239,7 +242,23 @@ class IptablesConf extends Injectable
         }
 
         $phases['total'] = $this->phaseElapsed($totalStart);
-        SystemMessages::sysLogMsg(__METHOD__, 'firewall profile: ' . $this->formatPhases($phases), LOG_INFO);
+        SystemMessages::sysLogMsg(
+            __METHOD__,
+            'firewall profile: ' . $this->formatPhases($phases),
+            self::profileLogLevel($phases['total'], System::isBooting())
+        );
+    }
+
+    /**
+     * Syslog level for the `firewall profile:` line.
+     *
+     * The default core.logsLevel is 4 (LOG_WARNING), so a LOG_INFO line never reaches
+     * system/messages. The boot run and a slow runtime reload are logged as warnings to stay
+     * visible on production hosts (#1067); a fast runtime reload stays at LOG_INFO.
+     */
+    private static function profileLogLevel(float $totalSeconds, bool $booting): int
+    {
+        return ($booting || $totalSeconds >= self::SLOW_PROFILE_SECONDS) ? LOG_WARNING : LOG_INFO;
     }
 
     /**
