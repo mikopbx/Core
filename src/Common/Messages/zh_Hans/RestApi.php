@@ -1656,6 +1656,7 @@ return [
     'rest_param_fw_current_rules' => '包含服务访问规则的对象（键：SIP、WEB、SSH、AMI、CTI、ICMP；值：true/false）',
     'rest_param_fw_rules' => '包含各种服务（SIP、WEB、SSH 等）访问规则的对象',
     'rest_param_fw_ip' => '要解锁的IP地址',
+    'rest_param_fw_force' => '即使更改会对发出请求的地址关闭 Web 界面，也应用该更改。没有此标志时，此类请求将收到 409',
     // Banned IPs response schema
     'rest_schema_banned_ip_map' => 'IP地址地图及其屏蔽信息',
     'rest_schema_banned_ip_country' => 'ISO 3166-1 alpha-2 国家/地区代码（例如 US、RU、CN）。如果未指定国家/地区，则为空字符串。',

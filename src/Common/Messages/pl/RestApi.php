@@ -857,6 +857,7 @@ return [
     'rest_param_fw_local_network' => 'Flaga podsieci lokalnej',
     'rest_param_fw_current_rules' => 'Obiekt z regułami dostępu do usług (klucze: SIP, WEB, SSH, AMI, CTI, ICMP; wartości: prawda/fałsz)',
     'rest_param_fw_ip' => 'Adres IP do odblokowania',
+    'rest_param_fw_force' => 'Zastosuj zmianę, nawet jeśli zamknie ona interfejs webowy dla adresu, z którego przyszło żądanie. Bez flagi takie żądanie otrzymuje 409',
     'rest_schema_banned_ip_country' => 'Kod kraju ISO 3166-1 alfa-2 (np. US, RU, CN). Pusty ciąg, jeśli kraj nie jest określony.',
     'rest_schema_banned_ip_bans' => 'Lista wpisów o blokowaniu tego adresu IP w różnych więzieniach',
     'rest_schema_banned_ip_jail' => 'Nazwa więzienia Fail2ban, które zablokowało ten adres IP',

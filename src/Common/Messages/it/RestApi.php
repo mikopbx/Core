@@ -62,6 +62,7 @@ return [
     'rest_param_gs_codecs' => 'Serie di configurazioni di codec con priorità e stato',
     'rest_param_fw_subnet' => 'Maschera di sottorete in notazione CIDR (0-32)',
     'rest_param_fw_ip' => 'Indirizzo IP da sbloccare',
+    'rest_param_fw_force' => 'Applica la modifica anche se chiude l\'interfaccia web per l\'indirizzo da cui proviene la richiesta. Senza il flag una richiesta del genere riceve 409',
     'rest_schema_banned_ip_timeofban' => 'Timestamp UNIX del momento in cui l\'indirizzo IP è stato bloccato',
     'rest_schema_ts_ntp_server' => 'Indirizzo del server NTP per la sincronizzazione dell\'ora',
     'rest_schema_ms_username' => 'Nome utente SMTP o indirizzo email',

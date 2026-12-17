@@ -454,6 +454,7 @@ return [
     'rest_param_fw_current_rules' => 'Objekti, jolla on palveluiden käyttöoikeussäännöt (avaimet: SIP, WEB, SSH, AMI, CTI, ICMP; arvot: true/false)',
     'rest_param_fw_rules' => 'Objekti, jolla on käyttöoikeussääntöjä eri palveluille (SIP, WEB, SSH jne.)',
     'rest_param_fw_ip' => 'IP-osoite eston poistamiseksi',
+    'rest_param_fw_force' => 'Ota muutos käyttöön, vaikka se sulkisi web-käyttöliittymän osoitteelta, josta pyyntö tuli. Ilman lippua tällainen pyyntö saa vastauksen 409',
     // Banned IPs response schema
     'rest_schema_banned_ip_map' => 'IP-osoitteiden kartta ja tiedot niiden estämisestä',
     'rest_schema_banned_ip_country' => 'ISO 3166-1 alpha-2 -maakoodi (esim. US, RU, CN). Tyhjä merkkijono, jos maata ei ole määritetty.',

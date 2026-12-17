@@ -1686,6 +1686,7 @@ return [
     'rest_param_fw_current_rules' => 'Объект с правилами доступа для сервисов (ключи: SIP, WEB, SSH, AMI, CTI, ICMP; значения: true/false)',
     'rest_param_fw_rules' => 'Объект с правилами доступа для различных сервисов (SIP, WEB, SSH и т.д.)',
     'rest_param_fw_ip' => 'IP адрес для разблокировки',
+    'rest_param_fw_force' => 'Применить изменение, даже если оно закроет веб-интерфейс для адреса, с которого пришёл запрос. Без флага такой запрос получает 409',
     
     // Banned IPs response schema
     'rest_schema_banned_ip_map' => 'Карта IP адресов и информации об их блокировках',

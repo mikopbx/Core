@@ -159,6 +159,7 @@ return [
     'rest_param_fw_permit' => 'IP-adres of subnet in CIDR-formaat (bijv. 192.168.1.0/24)',
     'rest_param_fw_newer_block_ip' => 'Vertrouwde subnetvlag (adressen worden niet geblokkeerd door Fail2Ban)',
     'rest_param_fw_ip' => 'IP-adres om te deblokkeren',
+    'rest_param_fw_force' => 'Pas de wijziging toe, ook als de webinterface daardoor wordt afgesloten voor het adres waarvan het verzoek afkomstig is. Zonder de vlag krijgt zo\'n verzoek 409',
     // Banned IPs response schema
     'rest_schema_banned_ip_map' => 'Kaart van IP-adressen en informatie over hun blokkering',
     'rest_schema_banned_ip_country' => 'Landcode ISO 3166-1 alfa-2 (bijv. VS, RU, CN). Lege tekenreeks als het land niet is opgegeven.',

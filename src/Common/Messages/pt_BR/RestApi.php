@@ -939,6 +939,7 @@ return [
     'rest_schema_lic_serverResponse' => 'Resposta do servidor de licenças',
     'rest_schema_lic_productName' => 'Nome do produto',
     'rest_param_fw_ip' => 'Endereço IP para desbloquear',
+    'rest_param_fw_force' => 'Aplicar a alteração mesmo que ela feche a interface web para o endereço de onde veio a requisição. Sem a flag, essa requisição recebe 409',
     'rest_schema_ivr_action_extension' => 'Extensão para encaminhamento',
     'rest_schema_ts_ntp_server' => 'Endereço do servidor NTP para sincronização de tempo',
     'rest_schema_ts_manual_datetime' => 'Data e hora para instalação manual (formato ISO 8601)',

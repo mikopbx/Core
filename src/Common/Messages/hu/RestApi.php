@@ -397,6 +397,7 @@ return [
     'rest_stg_IoBenchmarkRun' => 'Run disk I/O benchmark',
     'rest_stg_IoBenchmarkRunDesc' => 'Run a sequential write+read benchmark on the storage volume using dd. Blocks until both phases complete and persists the result for subsequent ioBenchmark calls',
     'rest_param_fw_ip' => 'Feloldandó IP-cím',
+    'rest_param_fw_force' => 'A módosítás alkalmazása akkor is, ha az lezárja a webes felületet arra a címre, ahonnan a kérés érkezett. A jelző nélkül az ilyen kérés 409-et kap',
     'rest_stg_List' => 'Az elérhető tárolóeszközök listájának lekérése',
     'rest_stg_ListDesc' => 'Szerezze be az összes észlelt tárolóeszköz listáját, beleértve a belső meghajtókat, az USB-meghajtókat és a hálózati tárolóeszközöket.',
     'rest_stg_Mount' => 'Tárolóeszköz csatlakoztatása',

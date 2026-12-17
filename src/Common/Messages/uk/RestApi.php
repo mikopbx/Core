@@ -143,6 +143,7 @@ return [
     'rest_param_fw_local_network' => 'Прапор локальної підмережі',
     'rest_param_fw_current_rules' => 'Об\'єкт із правилами доступу для сервісів (ключи: SIP, WEB, SSH, AMI, CTI, ICMP; значення: true/false)',
     'rest_param_fw_ip' => 'IP адреса для розблокування',
+    'rest_param_fw_force' => 'Застосувати зміну, навіть якщо вона закриє веб-інтерфейс для адреси, з якої надійшов запит. Без прапорця такий запит отримує 409',
     'rest_schema_ms_error_message' => 'Повідомлення про помилку під час підключення',
     'rest_param_oauth_state' => 'Токен стану для захисту від CSRF атак',
     'rest_param_file_total_chunks' => 'Загальна кількість чанків',

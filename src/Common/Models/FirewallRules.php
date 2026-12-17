@@ -251,6 +251,42 @@ class FirewallRules extends ModelsBase
     }
 
     /**
+     * Creates the rules of every default category for a network filter
+     *
+     * @param string $networkFilterId NetworkFilter ID
+     * @param array<string, bool> $rulesData Category => allowed (e.g. ["SIP" => true, "WEB" => false]);
+     *                                       categories not listed take the template action
+     * @return bool Success status
+     */
+    public static function createForNetworkFilter(string $networkFilterId, array $rulesData = []): bool
+    {
+        foreach (self::getDefaultRules() as $category => $categoryData) {
+            foreach ($categoryData['rules'] as $rule) {
+                $firewallRule = new self();
+                $firewallRule->networkfilterid = $networkFilterId;
+                $firewallRule->protocol = $rule['protocol'];
+                $firewallRule->portfrom = $rule['portfrom'];
+                $firewallRule->portto = $rule['portto'];
+                $firewallRule->category = $category;
+                $firewallRule->portFromKey = $rule['portFromKey'] ?? '';
+                $firewallRule->portToKey = $rule['portToKey'] ?? '';
+                if (isset($rulesData[$category])) {
+                    $firewallRule->action = $rulesData[$category] ? 'allow' : 'block';
+                } else {
+                    $firewallRule->action = $categoryData['action'] ?? 'block';
+                }
+                $firewallRule->description = "$firewallRule->action connection for $category";
+
+                if (!$firewallRule->save()) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Returns array of protected network ports from PbxSettings
      *
      * @return array<string, string>

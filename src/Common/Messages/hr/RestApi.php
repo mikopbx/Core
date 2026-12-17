@@ -1535,6 +1535,7 @@ return [
     'rest_param_gs_pbxname' => 'Naziv PBX-a',
     'rest_param_fw_local_network' => 'Zastavica lokalne podmreže',
     'rest_param_fw_ip' => 'IP adresa za deblokiranje',
+    'rest_param_fw_force' => 'Primijeni promjenu čak i ako zatvara web sučelje za adresu s koje je zahtjev stigao. Bez zastavice takav zahtjev dobiva 409',
     'rest_schema_banned_ip_bans' => 'Popis unosa o blokiranju ove IP adrese u raznim zatvorima',
     'rest_schema_ms_from_username' => 'Prikazno ime pošiljatelja u e-porukama',
     'rest_schema_ms_from_address' => 'E-mail adresa pošiljatelja',

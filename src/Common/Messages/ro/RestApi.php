@@ -557,6 +557,7 @@ return [
     'rest_param_gs_pbxtimezone' => 'Fus orar al sistemului',
     'rest_param_fw_rules' => 'Un obiect cu reguli de acces pentru diverse servicii (SIP, WEB, SSH etc.)',
     'rest_param_fw_ip' => 'Adresă IP de deblocat',
+    'rest_param_fw_force' => 'Aplică modificarea chiar dacă aceasta închide interfața web pentru adresa de la care a venit cererea. Fără indicator, o astfel de cerere primește 409',
     'rest_schema_banned_ip_country_name' => 'Numele complet al țării în limba engleză. Șir gol dacă țara nu este definită.',
     'rest_schema_banned_ip_bans' => 'Listă de intrări despre blocarea acestei adrese IP în diverse jail-uri',
     'rest_schema_banned_ip_jail' => 'Numele jail-ului Fail2ban care a blocat acest IP',

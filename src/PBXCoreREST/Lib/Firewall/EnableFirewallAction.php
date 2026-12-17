@@ -20,6 +20,7 @@
 namespace MikoPBX\PBXCoreREST\Lib\Firewall;
 
 use MikoPBX\Common\Models\PbxSettings;
+use MikoPBX\PBXCoreREST\Lib\Common\BaseActionHelper;
 use MikoPBX\PBXCoreREST\Lib\PBXApiResult;
 
 /**
@@ -34,61 +35,60 @@ class EnableFirewallAction
     /**
      * Enable firewall and fail2ban
      *
+     * @param array<string, mixed> $data Request data (clientIp, force) for the lockout guard
      * @return PBXApiResult The result of the enable operation
      */
-    public static function main(): PBXApiResult
+    public static function main(array $data = []): PBXApiResult
     {
         $res = new PBXApiResult();
         $res->processor = __METHOD__;
-        
+
         try {
-            // Enable Fail2Ban
-            $fail2BanEnabled = PbxSettings::findFirstByKey(PbxSettings::PBX_FAIL2BAN_ENABLED);
-            if (!$fail2BanEnabled) {
-                $fail2BanEnabled = new PbxSettings();
-                $fail2BanEnabled->key = PbxSettings::PBX_FAIL2BAN_ENABLED;
-            }
-            $fail2BanEnabled->value = '1';
-            
-            if (!$fail2BanEnabled->save()) {
-                $errors = $fail2BanEnabled->getMessages();
-                foreach ($errors as $error) {
-                    $res->messages['error'][] = "Failed to enable Fail2Ban: " . $error->getMessage();
+            // Shared db-write mutex + transaction: the lockout check and both switches are
+            // serialized with rule changes and stored together (#1273)
+            BaseActionHelper::executeInTransaction(function () use ($data, $res): void {
+                // Already on: the stored rules apply now, so only a worsening is refused
+                $firewallOn = (int)PbxSettings::getValueByKey(PbxSettings::PBX_FIREWALL_ENABLED, false) === 1;
+                $allowedBefore = !$firewallOn || LockoutGuard::clientAllowed($data);
+                if (!LockoutGuard::allows($data, $res, $allowedBefore)) {
+                    throw new \DomainException('Enabling would lock the client out');
                 }
-                $res->success = false;
-                return $res;
-            }
-            
-            // Enable Firewall
-            $firewallEnabled = PbxSettings::findFirstByKey(PbxSettings::PBX_FIREWALL_ENABLED);
-            if (!$firewallEnabled) {
-                $firewallEnabled = new PbxSettings();
-                $firewallEnabled->key = PbxSettings::PBX_FIREWALL_ENABLED;
-            }
-            $firewallEnabled->value = '1';
-            
-            if (!$firewallEnabled->save()) {
-                $errors = $firewallEnabled->getMessages();
-                foreach ($errors as $error) {
-                    $res->messages['error'][] = "Failed to enable Firewall: " . $error->getMessage();
+                $switches = [
+                    PbxSettings::PBX_FAIL2BAN_ENABLED => 'Fail2Ban',
+                    PbxSettings::PBX_FIREWALL_ENABLED => 'Firewall',
+                ];
+                foreach ($switches as $key => $name) {
+                    $setting = PbxSettings::findFirstByKey($key);
+                    if (!$setting) {
+                        $setting = new PbxSettings();
+                        $setting->key = $key;
+                    }
+                    $setting->value = '1';
+                    if (!$setting->save()) {
+                        foreach ($setting->getMessages() as $error) {
+                            $res->messages['error'][] = "Failed to enable $name: " . $error->getMessage();
+                        }
+                        throw new \DomainException("Failed to enable $name");
+                    }
                 }
-                $res->success = false;
-                return $res;
-            }
-            
+            });
+
             // Firewall will be reloaded automatically by PbxSettings model events
-            
+
             $res->data = [
                 'firewallEnabled' => '1',
                 'fail2banEnabled' => '1'
             ];
             $res->messages['info'][] = 'Firewall and Fail2Ban have been enabled';
             $res->success = true;
+        } catch (\DomainException) {
+            // Messages are filled inside the callback; the transaction is rolled back
+            $res->success = false;
         } catch (\Exception $e) {
             $res->messages['error'][] = $e->getMessage();
             $res->success = false;
         }
-        
+
         return $res;
     }
 }

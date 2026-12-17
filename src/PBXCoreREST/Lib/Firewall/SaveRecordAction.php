@@ -25,6 +25,7 @@ use MikoPBX\Common\Models\NetworkFilters;
 use MikoPBX\Common\Providers\TranslationProvider;
 use MikoPBX\Core\Utilities\IpAddressHelper;
 use MikoPBX\PBXCoreREST\Lib\Common\AbstractSaveRecordAction;
+use MikoPBX\PBXCoreREST\Lib\Common\BaseActionHelper;
 use MikoPBX\PBXCoreREST\Lib\PBXApiResult;
 
 /**
@@ -225,13 +226,17 @@ class SaveRecordAction extends AbstractSaveRecordAction
         // ============================================================
 
         try {
-            self::executeInTransaction(function () use (
+            // Direct helper: an expected refusal (409) is not a critical error for Sentry
+            BaseActionHelper::executeInTransaction(function () use (
                 $networkFilter,
                 $sanitizedData,
                 $isNewRecord,
                 $httpMethod,
-                $res
+                $res,
+                $data
             ): void {
+                $allowedBefore = LockoutGuard::clientAllowed($data);
+
                 // Process network/subnet fields to calculate permit (CIDR notation)
                 if (isset($sanitizedData['network']) && isset($sanitizedData['subnet'])) {
                     $network = $sanitizedData['network'];
@@ -289,7 +294,8 @@ class SaveRecordAction extends AbstractSaveRecordAction
                 if (isset($sanitizedData['currentRules']) && is_array($sanitizedData['currentRules'])) {
                     if ($isNewRecord) {
                         // CREATE: Create new rules
-                        if (!self::createFirewallRules($networkFilter->id, $sanitizedData['currentRules'])) {
+                        $rulesData = $sanitizedData['currentRules'];
+                        if (!FirewallRules::createForNetworkFilter($networkFilter->id, $rulesData)) {
                             $res->messages['error'][] = 'Failed to create firewall rules';
                             throw new \DomainException('createFirewallRules returned false');
                         }
@@ -304,10 +310,15 @@ class SaveRecordAction extends AbstractSaveRecordAction
                     }
                 } elseif ($isNewRecord) {
                     // CREATE without rules: Use defaults
-                    if (!self::createFirewallRules($networkFilter->id, [])) {
+                    if (!FirewallRules::createForNetworkFilter($networkFilter->id, [])) {
                         $res->messages['error'][] = 'Failed to create default firewall rules';
                         throw new \DomainException('createFirewallRules (defaults) returned false');
                     }
+                }
+
+                // Checked on the written state; throwing rolls the change back
+                if (!LockoutGuard::allows($data, $res, $allowedBefore)) {
+                    throw new \DomainException('Change would lock the client out');
                 }
             });
 
@@ -379,48 +390,6 @@ class SaveRecordAction extends AbstractSaveRecordAction
     }
 
     /**
-     * Create FirewallRules for a NetworkFilter
-     *
-     * @param string $networkFilterId NetworkFilter ID
-     * @param array<string, bool> $rulesData Simple boolean map of rules (e.g., ["SIP" => true, "WEB" => false])
-     * @return bool Success status
-     */
-    private static function createFirewallRules(string $networkFilterId, array $rulesData): bool
-    {
-        $defaultRules = FirewallRules::getDefaultRules();
-
-        foreach ($defaultRules as $category => $categoryData) {
-            foreach ($categoryData['rules'] as $rule) {
-                $firewallRule = new FirewallRules();
-                $firewallRule->networkfilterid = $networkFilterId;
-                $firewallRule->protocol = $rule['protocol'];
-                $firewallRule->portfrom = $rule['portfrom'];
-                $firewallRule->portto = $rule['portto'];
-                $firewallRule->category = $category;
-                $firewallRule->portFromKey = $rule['portFromKey'] ?? '';
-                $firewallRule->portToKey = $rule['portToKey'] ?? '';
-
-                // Get action from currentRules data or use default
-                if (isset($rulesData[$category])) {
-                    // Simple boolean format: true = allow, false = block
-                    $firewallRule->action = $rulesData[$category] ? 'allow' : 'block';
-                } else {
-                    // Use default from template
-                    $firewallRule->action = $categoryData['action'] ?? 'block';
-                }
-
-                $firewallRule->description = "$firewallRule->action connection for $category";
-
-                if (!$firewallRule->save()) {
-                    return false;
-                }
-            }
-        }
-
-        return true;
-    }
-
-    /**
      * Update FirewallRules for a NetworkFilter
      *
      * @param string $networkFilterId NetworkFilter ID
@@ -439,10 +408,8 @@ class SaveRecordAction extends AbstractSaveRecordAction
         // Create a map of existing rules by category
         /** @var array<string, array<FirewallRules>> $rulesMap */
         $rulesMap = [];
-        /** @phpstan-ignore-next-line - Phalcon ResultsetInterface has count() method */
         if ($existingRules->count() > 0) {
             /** @var FirewallRules $rule */
-            /** @phpstan-ignore-next-line - Phalcon ResultsetInterface is iterable */
             foreach ($existingRules as $rule) {
                 if (!isset($rulesMap[$rule->category])) {
                     $rulesMap[$rule->category] = [];

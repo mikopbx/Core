@@ -69,6 +69,7 @@ return [
     'rest_param_pwd_includeLowercase' => 'Incluez des lettres minuscules dans le mot de passe',
     'rest_schema_ak_full_permissions' => 'Indicateur de droits d\'accès complets',
     'rest_param_fw_ip' => 'Adresse IP à débloquer',
+    'rest_param_fw_force' => 'Appliquer la modification même si elle ferme l\'interface web à l\'adresse d\'où provient la requête. Sans cet indicateur, une telle requête reçoit 409',
     'rest_schema_ts_tz_label' => 'Nom du fuseau horaire affiché avec décalage UTC',
     'rest_schema_ms_auth_type' => 'Méthode d\'authentification SMTP (aucune, simple, connexion, OAuth2)',
     'rest_schema_ms_send_login_notifications' => 'Envoyer des notifications de connexion',

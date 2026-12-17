@@ -546,6 +546,7 @@ return [
     'rest_param_fw_current_rules' => 'サービスへのアクセス ルールを持つオブジェクト (キー: SIP、WEB、SSH、AMI、CTI、ICMP、値: true/false)',
     'rest_param_fw_rules' => 'さまざまなサービス (SIP、WEB、SSH など) のアクセス ルールを持つオブジェクト',
     'rest_param_fw_ip' => 'ブロック解除するIPアドレス',
+    'rest_param_fw_force' => 'リクエスト元のアドレスに対してWebインターフェースが閉じられる場合でも、変更を適用します。このフラグがない場合、そのようなリクエストは 409 を返します',
     // Banned IPs response schema
     'rest_schema_banned_ip_map' => 'IPアドレスのマップとブロックに関する情報',
     'rest_schema_banned_ip_country' => 'ISO 3166-1 alpha-2 国コード（例：US、RU、CN）。国が指定されていない場合は空の文字列となります。',

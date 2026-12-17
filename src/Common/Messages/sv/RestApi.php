@@ -692,6 +692,7 @@ return [
     'rest_param_fw_current_rules' => 'Ett objekt med åtkomstregler för tjänster (nycklar: SIP, WEB, SSH, AMI, CTI, ICMP; värden: sant/falskt)',
     'rest_param_fw_rules' => 'Ett objekt med åtkomstregler för olika tjänster (SIP, WEB, SSH, etc.)',
     'rest_param_fw_ip' => 'IP-adress att avblockera',
+    'rest_param_fw_force' => 'Tillämpa ändringen även om den stänger webbgränssnittet för adressen som begäran kom från. Utan flaggan får en sådan begäran 409',
     // Banned IPs response schema
     'rest_schema_banned_ip_map' => 'Karta över IP-adresser och information om deras blockering',
     'rest_schema_banned_ip_bans' => 'Lista över poster om blockering av denna IP-adress i olika fängelser',

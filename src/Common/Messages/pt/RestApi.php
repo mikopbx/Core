@@ -935,6 +935,7 @@ return [
     'rest_param_fw_local_network' => 'Flag de sub-rede local',
     'rest_param_fw_current_rules' => 'Um objeto com regras de acesso para serviços (chaves: SIP, WEB, SSH, AMI, CTI, ICMP; valores: verdadeiro/falso)',
     'rest_param_fw_ip' => 'Endereço IP para desbloquear',
+    'rest_param_fw_force' => 'Aplicar a alteração mesmo que feche a interface web para o endereço de origem do pedido. Sem a flag, esse pedido recebe 409',
     // Banned IPs response schema
     'rest_schema_banned_ip_map' => 'Mapa de endereços IP e informações sobre seu bloqueio.',
     'rest_schema_banned_ip_country' => 'Código de país ISO 3166-1 alfa-2 (ex.: EUA, RU, CN). Texto vazio se o país não for especificado.',

@@ -20,8 +20,9 @@
 namespace MikoPBX\PBXCoreREST\Lib\Firewall;
 
 use MikoPBX\Common\Models\NetworkFilters;
+use MikoPBX\Common\Providers\TranslationProvider;
+use MikoPBX\PBXCoreREST\Lib\Common\BaseActionHelper;
 use MikoPBX\PBXCoreREST\Lib\PBXApiResult;
-use Phalcon\Di\Di;
 
 /**
  * Class DeleteRecordAction
@@ -36,56 +37,62 @@ class DeleteRecordAction
      * Delete a firewall rule by ID
      *
      * @param string $id NetworkFilter ID
+     * @param array<string, mixed> $data Request data (clientIp, force) for the lockout guard
      * @return PBXApiResult The result of the delete operation
      */
-    public static function main(string $id): PBXApiResult
+    public static function main(string $id, array $data = []): PBXApiResult
     {
         $res = new PBXApiResult();
         $res->processor = __METHOD__;
-        
-        $di = Di::getDefault();
-        $db = $di->get('db');
-        
+
+        if (empty($id)) {
+            $res->messages['error'][] = 'ID is required';
+            $res->success = false;
+            return $res;
+        }
+
         try {
-            if (empty($id)) {
-                $res->messages['error'][] = 'ID is required';
-                $res->success = false;
-                return $res;
-            }
-            
-            $networkFilter = NetworkFilters::findFirstById($id);
-            if (!$networkFilter) {
-                $res->messages['error'][] = "Firewall rule with ID '$id' not found";
-                $res->success = false;
-                return $res;
-            }
-            
-            $db->begin();
-            
-            // Delete the NetworkFilter (FirewallRules will be cascade deleted)
-            if (!$networkFilter->delete()) {
-                $errors = $networkFilter->getMessages();
-                foreach ($errors as $error) {
-                    $res->messages['error'][] = $error->getMessage();
+            // Shared db-write mutex + transaction: the lockout check sees the state after the
+            // delete, and concurrent deletes cannot both pass it (#1273)
+            BaseActionHelper::executeInTransaction(function () use ($id, $data, $res): void {
+                $networkFilter = NetworkFilters::findFirstById($id);
+                if (!$networkFilter) {
+                    $res->messages['error'][] = "Firewall rule with ID '$id' not found";
+                    throw new \DomainException('not found');
                 }
-                $db->rollback();
-                $res->success = false;
-                return $res;
-            }
-            
-            $db->commit();
-            
+                $allowedBefore = LockoutGuard::clientAllowed($data);
+                // Delete the NetworkFilter (FirewallRules will be cascade deleted)
+                if (!$networkFilter->delete()) {
+                    foreach ($networkFilter->getMessages() as $error) {
+                        $res->messages['error'][] = $error->getMessage();
+                    }
+                    throw new \DomainException('delete failed');
+                }
+                // An empty table accepts everything and the next rule would close the station
+                // for every other network again (#1273): keep at least one rule
+                if (NetworkFilters::count() === 0) {
+                    $res->httpCode = 409;
+                    $res->messages['error'][] = TranslationProvider::translate('fw_LastRuleDeleteRefused');
+                    throw new \DomainException('Last network filter');
+                }
+                if (!LockoutGuard::allows($data, $res, $allowedBefore)) {
+                    throw new \DomainException('Change would lock the client out');
+                }
+            });
+
             // Firewall will be reloaded automatically by model events
-            
+
             $res->data = ['id' => $id];
             $res->messages['info'][] = "Firewall rule with ID '$id' has been deleted";
             $res->success = true;
+        } catch (\DomainException) {
+            // Messages are filled inside the callback; the transaction is rolled back
+            $res->success = false;
         } catch (\Exception $e) {
-            $db->rollback();
             $res->messages['error'][] = $e->getMessage();
             $res->success = false;
         }
-        
+
         return $res;
     }
 }

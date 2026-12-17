@@ -1671,6 +1671,7 @@ return [
     'rest_param_fw_current_rules' => 'Xidmətlər üçün giriş qaydalarına malik obyekt (açarlar: SIP, WEB, SSH, AMI, CTI, ICMP; dəyərlər: doğru/yalan)',
     'rest_param_fw_rules' => 'Müxtəlif xidmətlər (SIP, WEB, SSH və s.) üçün giriş qaydaları olan bir obyekt',
     'rest_param_fw_ip' => 'Blokdan çıxarmaq üçün IP ünvanı',
+    'rest_param_fw_force' => 'Dəyişikliyi, hətta sorğunun gəldiyi ünvan üçün veb-interfeysi bağlasa belə, tətbiq edin. Bayraq olmadan belə sorğu 409 alır',
     // Banned IPs response schema
     'rest_schema_banned_ip_map' => 'IP ünvanlarının xəritəsi və onların bloklanması haqqında məlumat',
     'rest_schema_banned_ip_country_name' => 'Ölkənin ingilis dilində tam adı. Ölkə müəyyən edilməyibsə, sətir boşdur.',

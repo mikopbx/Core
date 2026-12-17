@@ -424,6 +424,14 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
                     'maxLength' => 45,
                     'sanitize' => 'string',
                     'example' => '192.168.1.100'
+                ],
+                // Create/update/patch/delete/enable: apply even if it cuts the client off (#1273)
+                'force' => [
+                    'type' => 'boolean',
+                    'description' => 'rest_param_fw_force',
+                    'sanitize' => 'bool',
+                    'default' => false,
+                    'example' => false
                 ]
             ]
         ];

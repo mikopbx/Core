@@ -2391,6 +2391,7 @@ return [
     'rest_param_fw_permit' => 'CIDR formatında IP adresi veya alt ağ (örneğin 192.168.1.0/24)',
     'rest_schema_ms_oauth2_client_id' => 'OAuth2 İstemci Kimliği',
     'rest_param_fw_ip' => 'Engeli kaldırılacak IP adresi',
+    'rest_param_fw_force' => 'İsteğin geldiği adres için web arayüzünü kapatsa bile değişikliği uygula. Bayrak olmadan böyle bir istek 409 alır',
     'rest_schema_ms_missed_calls_email' => 'Cevapsız çağrı bildirimleri için e-posta adresi',
     'rest_schema_ms_voicemail_email' => 'Sesli mesaj bildirimleri için e-posta adresi',
     'rest_schema_ms_test_email_to' => 'Test e-postasının alıcısının e-posta adresi',
