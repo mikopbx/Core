@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace MikoPBX\PBXCoreREST\Lib\Auth;
 
+use MikoPBX\Common\Library\Auth\AuthEpoch;
 use MikoPBX\Common\Models\PbxSettings;
 
 /**
@@ -56,7 +57,8 @@ class JWTHelper
     /**
      * Generate JWT token
      *
-     * @param array<string, mixed> $payload Payload data (userId, login, etc.)
+     * @param array<string, mixed> $payload Payload data (userId, login, etc.); carries
+     *        AuthEpoch::CLAIM when the session generation is known, else the current one is used
      * @param int $expiresIn Expiration time in seconds (default: ACCESS_TOKEN_TTL)
      * @return string JWT token
      */
@@ -71,6 +73,7 @@ class JWTHelper
         $payload['iat'] = $now;           // Issued At
         $payload['exp'] = $now + $expiresIn; // Expiration Time
         $payload['nbf'] = $now;           // Not Before
+        $payload[AuthEpoch::CLAIM] ??= AuthEpoch::current(); // Session generation (#1235)
 
         $encodedHeader = json_encode($header);
         $encodedPayload = json_encode($payload);
@@ -143,6 +146,11 @@ class JWTHelper
         // Token is considered valid if current time + leeway >= nbf
         if (isset($payload['nbf']) && is_int($payload['nbf']) && ($payload['nbf'] - self::LEEWAY) > $now) {
             return null; // Token not yet valid
+        }
+
+        // Session generation revoked by a factory reset (#1235)
+        if (!AuthEpoch::matches($payload, AuthEpoch::current())) {
+            return null;
         }
 
         return $payload;

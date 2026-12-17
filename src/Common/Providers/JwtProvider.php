@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace MikoPBX\Common\Providers;
 
+use MikoPBX\Common\Library\Auth\AuthEpoch;
 use MikoPBX\Common\Library\Auth\RedisTokenStorage;
 use MikoPBX\Common\Models\PbxSettings;
 use Phalcon\Di\Di;
@@ -105,6 +106,11 @@ class JwtProvider implements ServiceProviderInterface
                         // Check not before with leeway
                         if (isset($payload['nbf']) && is_int($payload['nbf']) && ($payload['nbf'] - $leeway) > $now) {
                             return null; // Token not yet valid
+                        }
+
+                        // Session generation revoked by a factory reset (#1235)
+                        if (!AuthEpoch::matches($payload, AuthEpoch::current())) {
+                            return null;
                         }
 
                         return $payload;

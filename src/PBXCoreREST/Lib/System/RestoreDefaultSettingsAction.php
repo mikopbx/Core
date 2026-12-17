@@ -20,6 +20,7 @@
 
 namespace MikoPBX\PBXCoreREST\Lib\System;
 
+use MikoPBX\Common\Library\Auth\AuthEpoch;
 use MikoPBX\Common\Models\ApiKeys;
 use MikoPBX\Common\Models\AsteriskManagerUsers;
 use MikoPBX\Common\Models\AsteriskRestUsers;
@@ -79,6 +80,16 @@ class RestoreDefaultSettingsAction extends Injectable
         $di             = DI::getDefault();
         if ($di === null) {
             $res->messages[] = 'Error on DI initialize';
+            return $res;
+        }
+
+        // First step: end every admin session (#1235). Requests already authorized finish;
+        // any token issued before this point, or by a refresh racing it, is rejected from now on.
+        // Without it the reset would wipe the data and leave old sessions alive: stop before deleting.
+        if (!AuthEpoch::bump()) {
+            SystemMessages::sysLogMsg(__METHOD__, 'Factory reset aborted: failed to revoke admin sessions (AuthEpoch)', LOG_ERR);
+            $res->messages['error'][] = 'Factory reset aborted: failed to revoke admin sessions';
+            $res->httpCode = 500;
             return $res;
         }
 
@@ -215,6 +226,7 @@ class RestoreDefaultSettingsAction extends Injectable
             PbxSettings::WEB_ADMIN_LOGIN,
             PbxSettings::WEB_ADMIN_PASSWORD,
             PbxSettings::WEB_ADMIN_LANGUAGE,
+            PbxSettings::AUTH_EPOCH,             // Never go back to an older session generation
         ];
         foreach ($defaultValues as $key => $defaultValue) {
             if (in_array($key, $fixedKeys, true)) {

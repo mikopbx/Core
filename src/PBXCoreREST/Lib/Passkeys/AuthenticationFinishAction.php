@@ -23,6 +23,7 @@ namespace MikoPBX\PBXCoreREST\Lib\Passkeys;
 
 use MikoPBX\Common\Library\Auth\CredentialsValidator;
 use MikoPBX\Common\Models\UserPasskeys;
+use MikoPBX\Common\Library\Auth\AuthEpoch;
 use MikoPBX\Common\Models\PbxSettings;
 use MikoPBX\PBXCoreREST\Lib\PBXApiResult;
 use MikoPBX\Common\Providers\ManagedCacheProvider;
@@ -67,6 +68,10 @@ class AuthenticationFinishAction
     {
         $res = new PBXApiResult();
         $res->processor = __METHOD__;
+
+        // Session generation, read before the assertion is verified: a factory reset that starts
+        // during verification must revoke the session it produces (#1235)
+        $authEpoch = AuthEpoch::current();
 
         $sessionId = $data['sessionId'] ?? '';
         $credentialId = $data['credentialId'] ?? '';
@@ -189,6 +194,9 @@ class AuthenticationFinishAction
                 }
 
                 $tokenKey = "passkey:session-token:{$sessionToken}";
+
+                // Bind the one-time token to the session generation (#1235)
+                $sessionParams[AuthEpoch::CLAIM] = $authEpoch;
 
                 // Store session params in managed cache with 60 second TTL
                 $cache->set($tokenKey, json_encode($sessionParams), 60);

@@ -17,6 +17,7 @@ This is a DESTRUCTIVE operation that:
 
 import os
 import pytest
+import requests
 from conftest import assert_api_success, wait_for_api_ready
 
 
@@ -162,11 +163,16 @@ class TestSystemDeleteAllWARNING:
         except:
             pass
 
+        # Session of this client before the reset (#1235)
+        old_token = api_client.access_token
+        old_cookies = api_client.session.cookies.copy()
+
         # Confirm deletion
         import time
         print("\nWaiting 5 seconds before execution...")
         time.sleep(5)
 
+        reset_started = False
         try:
             # Try different possible endpoints
             endpoints_to_try = [
@@ -188,7 +194,7 @@ class TestSystemDeleteAllWARNING:
                 print("\n✓ Delete all operation started successfully")
                 print("  System will restart and reset to defaults")
                 print("  All data has been deleted")
-                wait_for_api_ready(api_client, timeout=300, interval=10, initial_delay=20)
+                reset_started = True
             else:
                 print("\n✗ Delete all operation failed or endpoint not found")
                 if response:
@@ -196,6 +202,41 @@ class TestSystemDeleteAllWARNING:
 
         except Exception as e:
             print(f"\n✗ Error executing delete all: {str(e)}")
+
+        # Outside the try: its broad except would swallow the assertion
+        if reset_started:
+            assert_old_session_revoked(api_client.base_url, old_token, old_cookies)
+            try:
+                wait_for_api_ready(api_client, timeout=300, interval=10, initial_delay=20)
+            except Exception as e:
+                print(f"\n✗ API did not come back: {str(e)}")
+
+
+def assert_old_session_revoked(base_url, old_token, old_cookies):
+    """
+    The reset revokes every admin session as its first step (#1235): the access
+    token and refresh cookie issued before it must not work any more, even while
+    the station has not restarted yet. After the restart a rejection proves
+    nothing, so at least one credential must be checked before it.
+    """
+    checks = {
+        'access token': lambda: requests.get(
+            f"{base_url}/general-settings",
+            headers={'Authorization': f'Bearer {old_token}'}, timeout=10, verify=False),
+        'refresh cookie': lambda: requests.post(
+            f"{base_url}/auth:refresh", cookies=old_cookies, timeout=10, verify=False),
+    }
+    checked = 0
+    for name, call in checks.items():
+        try:
+            status = call().status_code
+        except requests.exceptions.RequestException as e:
+            print(f"  ⚠ old {name}: station is restarting ({type(e).__name__}), not checked")
+            continue
+        assert status == 401, f"Old {name} still accepted after factory reset: HTTP {status}"
+        print(f"  ✓ old {name} rejected: HTTP {status}")
+        checked += 1
+    assert checked > 0, "Station restarted before either old credential could be checked"
 
 
 if __name__ == '__main__':
