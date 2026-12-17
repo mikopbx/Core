@@ -16,6 +16,8 @@ This is a DESTRUCTIVE operation that:
 """
 
 import os
+import threading
+import time
 import pytest
 import requests
 from conftest import assert_api_success, wait_for_api_ready
@@ -168,48 +170,75 @@ class TestSystemDeleteAllWARNING:
         old_cookies = api_client.session.cookies.copy()
 
         # Confirm deletion
-        import time
         print("\nWaiting 5 seconds before execution...")
         time.sleep(5)
 
         reset_started = False
-        try:
-            # Try different possible endpoints
-            endpoints_to_try = [
-                'system:restoreDefault',
-                'general-settings:restoreDefault',
-                'system:deleteAll',
-            ]
 
-            response = None
-            for endpoint in endpoints_to_try:
-                try:
-                    response = api_client.post(endpoint, {})
+        def run_reset():
+            nonlocal reset_started
+            try:
+                # Try different possible endpoints
+                endpoints_to_try = [
+                    'system:restoreDefault',
+                    'general-settings:restoreDefault',
+                    'system:deleteAll',
+                ]
+
+                response = None
+                for endpoint in endpoints_to_try:
+                    try:
+                        response = api_client.post(endpoint, {})
+                        if response:
+                            break
+                    except:
+                        continue
+
+                if response and response.get('result'):
+                    print("\n✓ Delete all operation started successfully")
+                    print("  System will restart and reset to defaults")
+                    print("  All data has been deleted")
+                    reset_started = True
+                else:
+                    print("\n✗ Delete all operation failed or endpoint not found")
                     if response:
-                        break
-                except:
-                    continue
+                        print(f"  Response: {response}")
 
-            if response and response.get('result'):
-                print("\n✓ Delete all operation started successfully")
-                print("  System will restart and reset to defaults")
-                print("  All data has been deleted")
-                reset_started = True
-            else:
-                print("\n✗ Delete all operation failed or endpoint not found")
-                if response:
-                    print(f"  Response: {response}")
+            except Exception as e:
+                print(f"\n✗ Error executing delete all: {str(e)}")
 
-        except Exception as e:
-            print(f"\n✗ Error executing delete all: {str(e)}")
+        # #1235: sessions die at the start of the reset, not after it. Run the reset in the
+        # background and probe the old access token while it is still in progress.
+        reset_thread = threading.Thread(target=run_reset, daemon=True)
+        reset_thread.start()
+        revoked_during_reset = wait_old_token_revoked(api_client.base_url, old_token, reset_thread)
+        reset_thread.join()
 
         # Outside the try: its broad except would swallow the assertion
         assert reset_started, "Factory reset did not start, session revocation not checked"
+        assert revoked_during_reset, "Old access token was still accepted while the reset ran"
         assert_old_session_revoked(api_client.base_url, old_token, old_cookies)
         try:
             wait_for_api_ready(api_client, timeout=300, interval=10, initial_delay=20)
         except Exception as e:
             print(f"\n✗ API did not come back: {str(e)}")
+
+
+def wait_old_token_revoked(base_url, old_token, reset_thread, interval=0.3):
+    """Probe the old access token until it gets 401 or the reset request returns."""
+    while reset_thread.is_alive():
+        try:
+            status = requests.get(
+                f"{base_url}/general-settings",
+                headers={'Authorization': f'Bearer {old_token}'}, timeout=10, verify=False
+            ).status_code
+        except requests.exceptions.RequestException:
+            status = None
+        if status == 401:
+            print("  ✓ old access token rejected while the reset is still running")
+            return True
+        time.sleep(interval)
+    return False
 
 
 def assert_old_session_revoked(base_url, old_token, old_cookies):
