@@ -273,8 +273,8 @@ class RestoreDefaultSettingsAction extends Injectable
 
         // Second bump: also end sessions minted during the wipe, e.g. by a passkey deleted later
         // in the reset, and undo an in-flight write of an older generation (#1235).
-        // A failure must not stop the reboot of a wiped system: report it and go on. The access
-        // tokens of such sessions still die with the JWTSecret reset above.
+        // A failure must not stop the reboot of a wiped system: report it and go on. Such sessions
+        // then survive until Redis restarts, their access tokens until they expire.
         try {
             $revoked = AuthEpoch::bump();
         } catch (\Throwable $e) {

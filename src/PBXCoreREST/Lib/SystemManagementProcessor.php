@@ -152,8 +152,8 @@ class SystemManagementProcessor extends Injectable
      */
     private static function handleRestoreDefault(array $data): PBXApiResult
     {
-        // #1235: one call only. main() revokes sessions first and reports partial failures in
-        // messages; repeating it would re-run a destructive reset.
+        // #1235: no retry loop here. main() revokes sessions first and reports partial failures in
+        // messages. WorkerApiCommands::executeWithRetry() still re-runs it on "database is locked".
         $res = RestoreDefaultSettingsAction::main($data['asyncChannelId'] ?? '');
 
         if ($res->success) {
