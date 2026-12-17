@@ -83,20 +83,6 @@ class RestoreDefaultSettingsAction extends Injectable
             return $res;
         }
 
-        // First step: end every admin session (#1235). Requests already authorized finish;
-        // any token issued before this point, or by a refresh racing it, is rejected from now on.
-        // Without it the reset would wipe the data and leave old sessions alive: stop before deleting.
-        if (!AuthEpoch::bump()) {
-            SystemMessages::sysLogMsg(
-                __METHOD__,
-                'Factory reset aborted: failed to revoke admin sessions (AuthEpoch)',
-                LOG_ERR
-            );
-            $res->messages['error'][] = 'Factory reset aborted: failed to revoke admin sessions';
-            $res->httpCode = 500;
-            return $res;
-        }
-
         // Enable WAL mode for SQLite to prevent database locking during mass deletions
         // WAL (Write-Ahead Logging) allows concurrent readers while writer is active
         // This is CRITICAL for avoiding "database is locked" errors during cleanup
@@ -108,6 +94,21 @@ class RestoreDefaultSettingsAction extends Injectable
         } catch (\Exception $e) {
             SystemMessages::sysLogMsg(__METHOD__, 'Failed to enable WAL mode: ' . $e->getMessage(), LOG_WARNING);
             // Continue anyway - not critical
+        }
+
+        // First step, after the busy timeout is set: end every admin session (#1235).
+        // Requests already authorized finish; any token issued before this point, or by a refresh
+        // racing it, is rejected from now on.
+        // Without it the reset would wipe the data and leave old sessions alive: stop before deleting.
+        if (!AuthEpoch::bump()) {
+            SystemMessages::sysLogMsg(
+                __METHOD__,
+                'Factory reset aborted: failed to revoke admin sessions (AuthEpoch)',
+                LOG_ERR
+            );
+            $res->messages['error'][] = 'Factory reset aborted: failed to revoke admin sessions';
+            $res->httpCode = 500;
+            return $res;
         }
 
         // Initialize event publisher if channel ID provided
@@ -270,6 +271,21 @@ class RestoreDefaultSettingsAction extends Injectable
             'progress' => 95
         ]);
 
+        // Second bump: also end sessions minted during the wipe, e.g. by a passkey deleted later
+        // in the reset, and undo an in-flight write of an older generation (#1235).
+        // A failure must not stop the reboot of a wiped system: report it and go on. The access
+        // tokens of such sessions still die with the JWTSecret reset above.
+        try {
+            $revoked = AuthEpoch::bump();
+        } catch (\Throwable $e) {
+            SystemMessages::sysLogMsg(__METHOD__, 'AuthEpoch bump threw: ' . $e->getMessage(), LOG_ERR);
+            $revoked = false;
+        }
+        if (!$revoked) {
+            SystemMessages::sysLogMsg(__METHOD__, 'Failed to revoke sessions opened during the reset', LOG_ERR);
+            $res->messages['error'][] = 'Failed to revoke admin sessions opened during the reset';
+        }
+
         // Check if there were errors during deletion
         if (!$res->success && !empty($res->messages)) {
             // Log errors but continue with restart
@@ -302,12 +318,6 @@ class RestoreDefaultSettingsAction extends Injectable
 
             // Give more time for the restart message to be sent and processed
             sleep(3);
-        }
-
-        // Second bump: also end sessions minted during the wipe, e.g. by a passkey deleted later
-        // in the reset, and undo an in-flight write of an older generation (#1235)
-        if (!AuthEpoch::bump()) {
-            SystemMessages::sysLogMsg(__METHOD__, 'Failed to revoke sessions opened during the reset', LOG_ERR);
         }
 
         // Initiate system restart using unified method
