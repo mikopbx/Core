@@ -157,7 +157,6 @@ class RefreshAction
         ], JWTHelper::ACCESS_TOKEN_TTL);
 
         // Token rotation (optional, for enhanced security)
-        // @phpstan-ignore-next-line (constant used as feature flag)
         if (self::ENABLE_TOKEN_ROTATION) {
             // Generate new refresh token
             $random = new Random();

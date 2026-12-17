@@ -275,7 +275,6 @@ class SaveRecordAction extends AbstractSaveRecordAction
                         'conditions' => 'ivr_menu_id = :uniqid:',
                         'bind' => ['uniqid' => $ivrMenu->uniqid]
                     ]);
-                    /** @phpstan-ignore-next-line */
                     if ($existingActions->count() > 0 && !$existingActions->delete()) {
                         throw new \Exception('Failed to delete existing actions');
                     }
@@ -367,7 +366,6 @@ class SaveRecordAction extends AbstractSaveRecordAction
         }
 
         $deletedActions = IvrMenuActions::find($parameters);
-        /** @phpstan-ignore-next-line */
         if ($deletedActions->count() > 0 && !$deletedActions->delete()) {
             throw new \Exception('Failed to delete old actions');
         }
