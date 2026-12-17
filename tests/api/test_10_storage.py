@@ -57,6 +57,10 @@ class TestStorage:
             data = response['data']
             print(f"✓ Retrieved storage usage statistics")
 
+            # #1441: in Docker free_space was 0 (partition-4 lookup on a container disk)
+            if isinstance(data, dict) and not data.get('pending') and 'free_space' in data:
+                assert float(data['free_space']) > 0, f"free_space must be > 0, got {data['free_space']}"
+
             if isinstance(data, dict):
                 if 'total' in data:
                     print(f"  Total space: {data.get('total')}")
