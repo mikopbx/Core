@@ -294,9 +294,7 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             'order' => 'id ASC'
         ]);
 
-        // Phalcon's ResultsetInterface is iterable despite PHPStan's warning
         if ($sipHosts !== false) {
-            /** @phpstan-ignore-next-line */
             foreach ($sipHosts as $host) {
                 $hosts[] = [
                     'id' => (string)$host->id,
