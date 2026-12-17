@@ -200,7 +200,7 @@ class TestSystemDeleteAllWARNING:
 
         assert reset.get('result') is True or ('error' in reset and probe['refresh cookie']), \
             f"Factory reset did not start: {reset}"
-        assert probe['refresh cookie'], "Old refresh cookie was not rejected while the reset ran"
+        assert all(probe.values()), f"Old session not rejected while the reset ran: {probe}"
         try:
             wait_for_api_ready(api_client, timeout=300, interval=10, initial_delay=20)
         except Exception as e:
@@ -214,10 +214,12 @@ def probe_old_session(base_url, old_token, old_cookies, reset_thread, grace=1.0,
     The reset revokes sessions as its first step. The refresh cookie is the proof:
     resetting JWTSecret later in the reset does not touch refresh records in Redis,
     so before the reboot only the AuthEpoch bump can reject it. A credential that
-    still works later than `grace` seconds after the reset started, or again after
-    a 401, fails the test. Requests authorized just before the bump may still pass.
-    5xx and connection errors (the station going down) are inconclusive.
-    Limit: a reset shorter than `grace` cannot tell the first bump from the last one.
+    still works later than `grace` seconds after the reset POST, or after the other
+    one got a 401 (the bump has happened), fails the test. Requests authorized just
+    before the bump may still pass. 5xx and connection errors (the station going
+    down) are inconclusive. Limits: a reset shorter than `grace` cannot tell the
+    first bump from the last one; a worker that picks the job up later than `grace`
+    fails the test although revocation works.
 
     Returns {credential name: True if a 401 was seen}.
     """
@@ -244,7 +246,8 @@ def probe_old_session(base_url, old_token, old_cookies, reset_thread, grace=1.0,
                 print(f"  ✓ old {name} rejected {sent:.1f}s after the reset started")
                 revoked[name] = True
             elif status < 300:
-                assert sent < grace, f"Old {name} still accepted {sent:.1f}s into the reset: HTTP {status}"
+                assert sent < grace and not any(revoked.values()), \
+                    f"Old {name} still accepted {sent:.1f}s into the reset: HTTP {status}"
         if not reset_thread.is_alive() and any(revoked.values()):
             break
         time.sleep(interval)

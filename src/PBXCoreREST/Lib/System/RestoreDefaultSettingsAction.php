@@ -105,10 +105,11 @@ class RestoreDefaultSettingsAction extends Injectable
         // Requests already authorized finish; any token issued before this point, or by a refresh
         // racing it, is rejected from now on.
         // Without it the reset would wipe the data and leave old sessions alive: stop before deleting.
-        if (!AuthEpoch::bump()) {
+        $epochError = '';
+        if (!AuthEpoch::bump($epochError)) {
             SystemMessages::sysLogMsg(
                 __METHOD__,
-                'Factory reset aborted: failed to revoke admin sessions (AuthEpoch)',
+                'Factory reset aborted: failed to revoke admin sessions (AuthEpoch): ' . $epochError,
                 LOG_ERR
             );
             $res->messages['error'][] = 'Factory reset aborted: failed to revoke admin sessions';
@@ -281,14 +282,12 @@ class RestoreDefaultSettingsAction extends Injectable
         // in the reset, and undo an in-flight write of an older generation (#1235).
         // A failure must not stop the reboot of a wiped system: report it and go on. Such sessions
         // then survive until Redis restarts, their access tokens until they expire.
-        try {
-            $revoked = AuthEpoch::bump();
-        } catch (\Throwable $e) {
-            SystemMessages::sysLogMsg(__METHOD__, 'AuthEpoch bump threw: ' . $e->getMessage(), LOG_ERR);
-            $revoked = false;
-        }
-        if (!$revoked) {
-            SystemMessages::sysLogMsg(__METHOD__, 'Failed to revoke sessions opened during the reset', LOG_ERR);
+        if (!AuthEpoch::bump($epochError)) {
+            SystemMessages::sysLogMsg(
+                __METHOD__,
+                'Failed to revoke sessions opened during the reset: ' . $epochError,
+                LOG_ERR
+            );
             $res->messages['error'][] = 'Failed to revoke admin sessions opened during the reset';
         }
 

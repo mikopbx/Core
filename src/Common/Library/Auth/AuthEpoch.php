@@ -60,11 +60,24 @@ class AuthEpoch
      * A random id, not current + 1: two resets running at once write different
      * values, so the later write still revokes a session issued between them.
      *
+     * Never throws: callers decide what a failure means. A failure after the database
+     * write (cache sync) still reports false although the old sessions are already dead.
+     *
+     * @param string $error Set to the reason when the new value could not be saved
      * @return bool False when the new value could not be saved.
      */
-    public static function bump(): bool
+    public static function bump(string &$error = ''): bool
     {
-        return PbxSettings::setValueByKey(PbxSettings::AUTH_EPOCH, (string)random_int(1, PHP_INT_MAX));
+        $messages = [];
+        try {
+            if (PbxSettings::setValueByKey(PbxSettings::AUTH_EPOCH, (string)random_int(1, PHP_INT_MAX), $messages)) {
+                return true;
+            }
+            $error = implode('; ', $messages) ?: 'save failed';
+        } catch (\Throwable $e) {
+            $error = $e->getMessage();
+        }
+        return false;
     }
 
     /**
