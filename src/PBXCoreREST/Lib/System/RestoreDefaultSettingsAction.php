@@ -87,7 +87,11 @@ class RestoreDefaultSettingsAction extends Injectable
         // any token issued before this point, or by a refresh racing it, is rejected from now on.
         // Without it the reset would wipe the data and leave old sessions alive: stop before deleting.
         if (!AuthEpoch::bump()) {
-            SystemMessages::sysLogMsg(__METHOD__, 'Factory reset aborted: failed to revoke admin sessions (AuthEpoch)', LOG_ERR);
+            SystemMessages::sysLogMsg(
+                __METHOD__,
+                'Factory reset aborted: failed to revoke admin sessions (AuthEpoch)',
+                LOG_ERR
+            );
             $res->messages['error'][] = 'Factory reset aborted: failed to revoke admin sessions';
             $res->httpCode = 500;
             return $res;
