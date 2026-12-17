@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => 'การตรวจสอบทั้งหมด',
     'pr_TransportProtocolTooltip_desc' => 'การเลือกโปรโตคอลสำหรับการส่งข้อความ SIP',
     'pr_TransportProtocolTooltip_header' => 'โปรโตคอลการขนส่ง',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'เหมือนกัน แต่ผ่านซ็อกเก็ต IPv6 ของ PBX สำหรับผู้ให้บริการที่เข้าถึงได้เฉพาะผ่าน IPv6 ต้องเปิด IPv6 บนอินเทอร์เฟซเครือข่าย มิฉะนั้นจะใช้แบบ IPv4',
     'pr_TransportProtocolTooltip_protocols_header' => 'โปรโตคอลที่ใช้ได้',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'ใช้ udp,tcp สำหรับความเข้ากันได้สูงสุด',
     'pr_TransportProtocolTooltip_rec_provider' => 'โปรโตคอลเฉพาะ - เฉพาะเมื่อผู้ให้บริการต้องการ',

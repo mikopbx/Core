@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => 'Gesamte Prüfungen',
     'pr_TransportProtocolTooltip_desc' => 'Auswahl des Protokolls für die Übertragung von SIP-Nachrichten.',
     'pr_TransportProtocolTooltip_header' => 'Transportprotokoll',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'dasselbe, aber über den IPv6-Socket der TK-Anlage. Für Anbieter, die nur über IPv6 erreichbar sind. Erfordert IPv6 auf einer Netzwerkschnittstelle, sonst wird die IPv4-Variante verwendet',
     'pr_TransportProtocolTooltip_protocols_header' => 'Verfügbare Protokolle',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'Verwenden Sie udp,tcp für maximale Kompatibilität',
     'pr_TransportProtocolTooltip_rec_provider' => 'Spezifisches Protokoll - nur wenn vom Provider gefordert',

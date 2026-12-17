@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => 'Łącznie sprawdzeń',
     'pr_TransportProtocolTooltip_desc' => 'Wybór protokołu do przesyłania wiadomości SIP.',
     'pr_TransportProtocolTooltip_header' => 'Protokół transportowy',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'to samo, ale przez gniazdo IPv6 centrali. Dla dostawców dostępnych tylko przez IPv6. Wymaga IPv6 na interfejsie sieciowym, w przeciwnym razie używany jest wariant IPv4',
     'pr_TransportProtocolTooltip_protocols_header' => 'Dostępne protokoły',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'Używaj udp,tcp dla maksymalnej kompatybilności',
     'pr_TransportProtocolTooltip_rec_provider' => 'Konkretny protokół - tylko jeśli wymaga dostawca',

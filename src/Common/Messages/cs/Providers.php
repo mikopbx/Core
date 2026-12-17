@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => 'Celkem kontrol',
     'pr_TransportProtocolTooltip_desc' => 'Výběr protokolu pro přenos SIP zpráv.',
     'pr_TransportProtocolTooltip_header' => 'Transportní protokol',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'totéž, ale přes IPv6 soket ústředny. Pro poskytovatele dostupné pouze přes IPv6. Vyžaduje IPv6 na síťovém rozhraní, jinak se použije varianta IPv4',
     'pr_TransportProtocolTooltip_protocols_header' => 'Dostupné protokoly',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'Pro maximální kompatibilitu použijte udp,tcp',
     'pr_TransportProtocolTooltip_rec_provider' => 'Konkrétní protokol - pouze pokud vyžaduje poskytovatel',

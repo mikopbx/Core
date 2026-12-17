@@ -43,6 +43,10 @@ class Sip extends ModelsBase
     public const string TRANSPORT_UDP = 'udp';
     public const string TRANSPORT_TCP = 'tcp';
     public const string TRANSPORT_TLS = 'tls';
+    // #1109: provider-only transports pinned to the IPv6 sockets (transport-*-ipv6).
+    public const string TRANSPORT_UDP_IPV6 = 'udp-ipv6';
+    public const string TRANSPORT_TCP_IPV6 = 'tcp-ipv6';
+    public const string TRANSPORT_TLS_IPV6 = 'tls-ipv6';
 
     public const string REG_TYPE_OUTBOUND = 'outbound';
     public const string REG_TYPE_INBOUND = 'inbound';

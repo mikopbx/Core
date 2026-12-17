@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => 'Ukupno provjera',
     'pr_TransportProtocolTooltip_desc' => 'Odabir protokola za prijenos SIP poruka.',
     'pr_TransportProtocolTooltip_header' => 'Transportni protokol',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'isto, ali preko IPv6 utičnice centrale. Za pružatelje dostupne samo putem IPv6. Zahtijeva IPv6 na mrežnom sučelju, inače se koristi IPv4 varijanta',
     'pr_TransportProtocolTooltip_protocols_header' => 'Dostupni protokoli',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'Koristite udp,tcp za maksimalnu kompatibilnost',
     'pr_TransportProtocolTooltip_rec_provider' => 'Specifični protokol - samo ako davatelj usluga zahtijeva',

@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => 'Samlede kontroller',
     'pr_TransportProtocolTooltip_desc' => 'Valg af protokol til overførsel af SIP-beskeder.',
     'pr_TransportProtocolTooltip_header' => 'Transportprotokol',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'det samme, men via PBX\'ens IPv6-socket. Til udbydere, der kun kan nås via IPv6. Kræver IPv6 på et netværksinterface, ellers bruges IPv4-varianten',
     'pr_TransportProtocolTooltip_protocols_header' => 'Tilgængelige protokoller',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'Brug udp,tcp for maksimal kompatibilitet',
     'pr_TransportProtocolTooltip_rec_provider' => 'Specifik protokol - kun hvis udbyderen kræver det',

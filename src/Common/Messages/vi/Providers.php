@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => 'Tổng số kiểm tra',
     'pr_TransportProtocolTooltip_desc' => 'Lựa chọn giao thức để truyền tin nhắn SIP.',
     'pr_TransportProtocolTooltip_header' => 'Giao thức vận chuyển',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'tương tự, nhưng qua socket IPv6 của tổng đài. Dành cho nhà cung cấp chỉ truy cập được qua IPv6. Cần bật IPv6 trên giao diện mạng, nếu không sẽ dùng biến thể IPv4',
     'pr_TransportProtocolTooltip_protocols_header' => 'Giao thức khả dụng',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'Sử dụng udp,tcp để tương thích tối đa',
     'pr_TransportProtocolTooltip_rec_provider' => 'Giao thức cụ thể - chỉ nếu nhà cung cấp yêu cầu',

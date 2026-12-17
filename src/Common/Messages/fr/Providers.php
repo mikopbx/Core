@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => 'Total de vérifications',
     'pr_TransportProtocolTooltip_desc' => 'Choix du protocole pour transmission des messages SIP.',
     'pr_TransportProtocolTooltip_header' => 'Protocole de transport',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'idem, mais via le socket IPv6 du PBX. Pour les fournisseurs joignables uniquement en IPv6. Nécessite IPv6 sur une interface réseau, sinon la variante IPv4 est utilisée',
     'pr_TransportProtocolTooltip_protocols_header' => 'Protocoles disponibles',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'Utilisez udp,tcp pour compatibilité maximale',
     'pr_TransportProtocolTooltip_rec_provider' => 'Protocole spécifique - seulement si requis par le fournisseur',

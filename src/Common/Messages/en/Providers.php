@@ -437,6 +437,8 @@ return [
     'pr_TotalChecks' => 'Total checks',
     'pr_TransportProtocolTooltip_desc' => 'Selection of protocol for transmitting SIP messages.',
     'pr_TransportProtocolTooltip_header' => 'Transport protocol',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'the same over the PBX IPv6 socket. For providers reachable only over IPv6. Requires IPv6 on a network interface, otherwise the IPv4 variant is used',
     'pr_TransportProtocolTooltip_protocols_header' => 'Available protocols',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'Use udp,tcp for maximum compatibility',
     'pr_TransportProtocolTooltip_rec_provider' => 'Specific protocol - only if required by provider',

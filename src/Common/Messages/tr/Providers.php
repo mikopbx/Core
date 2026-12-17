@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => 'Toplam kontrol',
     'pr_TransportProtocolTooltip_desc' => 'SIP mesajlarının iletimi için protokol seçimi.',
     'pr_TransportProtocolTooltip_header' => 'Taşıma protokolü',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'aynısı, ancak santralin IPv6 soketi üzerinden. Yalnızca IPv6 ile erişilebilen sağlayıcılar için. Bir ağ arayüzünde IPv6 gerekir, aksi halde IPv4 varyantı kullanılır',
     'pr_TransportProtocolTooltip_protocols_header' => 'Mevcut protokoller',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'Maksimum uyumluluk için udp,tcp kullanın',
     'pr_TransportProtocolTooltip_rec_provider' => 'Belirli protokol - yalnızca sağlayıcı gerektiriyorsa',

@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => 'Total verificări',
     'pr_TransportProtocolTooltip_desc' => 'Alegerea protocolului pentru transmiterea mesajelor SIP.',
     'pr_TransportProtocolTooltip_header' => 'Protocol de transport',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'la fel, dar prin socketul IPv6 al centralei. Pentru furnizori accesibili doar prin IPv6. Necesită IPv6 pe o interfață de rețea, altfel se folosește varianta IPv4',
     'pr_TransportProtocolTooltip_protocols_header' => 'Protocoale disponibile',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'Folosiți udp,tcp pentru compatibilitate maximă',
     'pr_TransportProtocolTooltip_rec_provider' => 'Protocol specific - doar dacă cere furnizorul',

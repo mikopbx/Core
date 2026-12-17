@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => 'Totalt antal kontroller',
     'pr_TransportProtocolTooltip_desc' => 'Val av protokoll för överföring av SIP-meddelanden.',
     'pr_TransportProtocolTooltip_header' => 'Transportprotokoll',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'samma, men via växelns IPv6-socket. För leverantörer som bara nås via IPv6. Kräver IPv6 på ett nätverksgränssnitt, annars används IPv4-varianten',
     'pr_TransportProtocolTooltip_protocols_header' => 'Tillgängliga protokoll',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'Använd udp,tcp för maximal kompatibilitet',
     'pr_TransportProtocolTooltip_rec_provider' => 'Specifikt protokoll - endast om leverantören kräver det',

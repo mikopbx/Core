@@ -119,6 +119,9 @@ class SipProviderEditForm extends BaseForm
                 Sip::TRANSPORT_UDP => Sip::TRANSPORT_UDP,
                 Sip::TRANSPORT_TCP => Sip::TRANSPORT_TCP,
                 Sip::TRANSPORT_TLS => Sip::TRANSPORT_TLS,
+                Sip::TRANSPORT_UDP_IPV6 => Sip::TRANSPORT_UDP_IPV6,
+                Sip::TRANSPORT_TCP_IPV6 => Sip::TRANSPORT_TCP_IPV6,
+                Sip::TRANSPORT_TLS_IPV6 => Sip::TRANSPORT_TLS_IPV6,
             ],
             $entity->transport ?? Sip::TRANSPORT_AUTO,
             [
