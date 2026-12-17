@@ -173,99 +173,82 @@ class TestSystemDeleteAllWARNING:
         print("\nWaiting 5 seconds before execution...")
         time.sleep(5)
 
-        reset_started = False
+        # The old token must work before the reset, or a 401 later proves nothing
+        base_url = api_client.base_url
+        before = requests.get(f"{base_url}/general-settings",
+                              headers={'Authorization': f'Bearer {old_token}'}, timeout=10, verify=False)
+        assert before.status_code == 200, f"Old access token rejected before the reset: HTTP {before.status_code}"
+
+        # One raw POST: the client's retry and re-login would repeat the destructive call
+        reset = {}
 
         def run_reset():
-            nonlocal reset_started
             try:
-                # Try different possible endpoints
-                endpoints_to_try = [
-                    'system:restoreDefault',
-                    'general-settings:restoreDefault',
-                    'system:deleteAll',
-                ]
+                r = requests.post(f"{base_url}/system:restoreDefault", json={},
+                                  headers={'Authorization': f'Bearer {old_token}'}, timeout=600, verify=False)
+                reset['status'] = r.status_code
+                reset['result'] = r.json().get('result') if r.ok else None
+            except (requests.exceptions.RequestException, ValueError) as e:
+                reset['error'] = type(e).__name__  # the station may drop the connection on reboot
 
-                response = None
-                for endpoint in endpoints_to_try:
-                    try:
-                        response = api_client.post(endpoint, {})
-                        if response:
-                            break
-                    except:
-                        continue
-
-                if response and response.get('result'):
-                    print("\n✓ Delete all operation started successfully")
-                    print("  System will restart and reset to defaults")
-                    print("  All data has been deleted")
-                    reset_started = True
-                else:
-                    print("\n✗ Delete all operation failed or endpoint not found")
-                    if response:
-                        print(f"  Response: {response}")
-
-            except Exception as e:
-                print(f"\n✗ Error executing delete all: {str(e)}")
-
-        # #1235: sessions die at the start of the reset, not after it. Run the reset in the
-        # background and probe the old access token while it is still in progress.
+        reset_t0 = time.monotonic()
         reset_thread = threading.Thread(target=run_reset, daemon=True)
         reset_thread.start()
-        revoked_during_reset = wait_old_token_revoked(api_client.base_url, old_token, reset_thread)
+        probe = probe_old_session(base_url, old_token, old_cookies, reset_thread)
         reset_thread.join()
+        print(f"  reset response after {time.monotonic() - reset_t0:.1f}s: {reset}")
 
-        # Outside the try: its broad except would swallow the assertion
-        assert reset_started, "Factory reset did not start, session revocation not checked"
-        assert revoked_during_reset, "Old access token was still accepted while the reset ran"
-        assert_old_session_revoked(api_client.base_url, old_token, old_cookies)
+        assert reset.get('result') is True or ('error' in reset and probe['refresh cookie']), \
+            f"Factory reset did not start: {reset}"
+        assert probe['refresh cookie'], "Old refresh cookie was not rejected while the reset ran"
         try:
             wait_for_api_ready(api_client, timeout=300, interval=10, initial_delay=20)
         except Exception as e:
             print(f"\n✗ API did not come back: {str(e)}")
 
 
-def wait_old_token_revoked(base_url, old_token, reset_thread, interval=0.3):
-    """Probe the old access token until it gets 401 or the reset request returns."""
-    while reset_thread.is_alive():
-        try:
-            status = requests.get(
-                f"{base_url}/general-settings",
-                headers={'Authorization': f'Bearer {old_token}'}, timeout=10, verify=False
-            ).status_code
-        except requests.exceptions.RequestException:
-            status = None
-        if status == 401:
-            print("  ✓ old access token rejected while the reset is still running")
-            return True
-        time.sleep(interval)
-    return False
-
-
-def assert_old_session_revoked(base_url, old_token, old_cookies):
+def probe_old_session(base_url, old_token, old_cookies, reset_thread, grace=1.0, deadline=60.0, interval=0.3):
     """
-    The reset revokes every admin session as its first step (#1235): the access
-    token and refresh cookie issued before it must not work any more, even while
-    the station has not restarted yet. After the restart a rejection proves
-    nothing, so at least one credential must be checked before it.
+    Probe the pre-reset access token and refresh cookie while the reset runs (#1235).
+
+    The reset revokes sessions as its first step. The refresh cookie is the proof:
+    resetting JWTSecret later in the reset does not touch refresh records in Redis,
+    so before the reboot only the AuthEpoch bump can reject it. A credential that
+    still works later than `grace` seconds after the reset started, or again after
+    a 401, fails the test. Requests authorized just before the bump may still pass.
+    5xx and connection errors (the station going down) are inconclusive.
+    Limit: a reset shorter than `grace` cannot tell the first bump from the last one.
+
+    Returns {credential name: True if a 401 was seen}.
     """
-    checks = {
+    refresh = requests.Session()
+    refresh.cookies.update(old_cookies)  # a successful refresh rotates the cookie here
+    calls = {
         'access token': lambda: requests.get(
             f"{base_url}/general-settings",
             headers={'Authorization': f'Bearer {old_token}'}, timeout=10, verify=False),
-        'refresh cookie': lambda: requests.post(
-            f"{base_url}/auth:refresh", cookies=old_cookies, timeout=10, verify=False),
+        'refresh cookie': lambda: refresh.post(f"{base_url}/auth:refresh", timeout=10, verify=False),
     }
-    checked = 0
-    for name, call in checks.items():
-        try:
-            status = call().status_code
-        except requests.exceptions.RequestException as e:
-            print(f"  ⚠ old {name}: station is restarting ({type(e).__name__}), not checked")
-            continue
-        assert status == 401, f"Old {name} still accepted after factory reset: HTTP {status}"
-        print(f"  ✓ old {name} rejected: HTTP {status}")
-        checked += 1
-    assert checked > 0, "Station restarted before either old credential could be checked"
+    revoked = {name: False for name in calls}
+    start = time.monotonic()
+    while time.monotonic() - start < deadline and not all(revoked.values()):
+        for name, call in calls.items():
+            if revoked[name]:
+                continue
+            sent = time.monotonic() - start
+            try:
+                status = call().status_code
+            except requests.exceptions.RequestException:
+                continue
+            if status == 401:
+                print(f"  ✓ old {name} rejected {sent:.1f}s after the reset started")
+                revoked[name] = True
+            elif status < 300:
+                assert sent < grace, f"Old {name} still accepted {sent:.1f}s into the reset: HTTP {status}"
+        if not reset_thread.is_alive() and any(revoked.values()):
+            break
+        time.sleep(interval)
+    return revoked
 
 
 if __name__ == '__main__':

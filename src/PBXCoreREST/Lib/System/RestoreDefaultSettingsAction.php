@@ -96,6 +96,11 @@ class RestoreDefaultSettingsAction extends Injectable
             // Continue anyway - not critical
         }
 
+        // Initialize event publisher if channel ID provided
+        if (!empty($asyncChannelId)) {
+            self::$eventPublisher = new SystemMaintenanceEvents($asyncChannelId);
+        }
+
         // First step, after the busy timeout is set: end every admin session (#1235).
         // Requests already authorized finish; any token issued before this point, or by a refresh
         // racing it, is rejected from now on.
@@ -108,12 +113,13 @@ class RestoreDefaultSettingsAction extends Injectable
             );
             $res->messages['error'][] = 'Factory reset aborted: failed to revoke admin sessions';
             $res->httpCode = 500;
+            // The delete-all modal restores itself only on a failed final stage
+            self::publishEvent(SystemMaintenanceEvents::DELETE_ALL_STAGE_FINAL, [
+                'progress' => 100,
+                'result' => false,
+                'messages' => $res->messages['error'],
+            ]);
             return $res;
-        }
-
-        // Initialize event publisher if channel ID provided
-        if (!empty($asyncChannelId)) {
-            self::$eventPublisher = new SystemMaintenanceEvents($asyncChannelId);
         }
 
         $rm     = Util::which('rm');
