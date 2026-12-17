@@ -104,9 +104,18 @@ fi
 touch /var/run/mikopbx-booting
 
 # Start the PHP bootstrap script in background
-# Redirect output to /dev/tty1 so boot messages are visible in Proxmox console
-# LXC console is attached to /dev/tty1, not /dev/console
-php -f /offload/rootfs/usr/www/src/Core/System/ContainerEntrypoint.php >/dev/tty1 2>&1 &
+# Boot messages must be visible in the Proxmox console (/dev/tty1, not /dev/console).
+# #1456: nobody drains tty1 until the console is opened, so a direct write blocks the
+# boot once the pty buffer fills. Write to a file; only the tail relay can block on tty1.
+# The relay is never stopped: a console opened later still gets the whole transcript.
+BOOT_LOG=/var/run/mikopbx-boot.log
+# 600: the welcome message may show a default or cloud-id password.
+if true 2>/dev/null >"$BOOT_LOG" && chmod 600 "$BOOT_LOG" 2>/dev/null; then
+  tail -n +1 -f "$BOOT_LOG" >/dev/tty1 2>/dev/null &
+else
+  BOOT_LOG=/dev/null
+fi
+php -f /offload/rootfs/usr/www/src/Core/System/ContainerEntrypoint.php >>"$BOOT_LOG" 2>&1 &
 
 # Note: pbx_init is started via inittab on tty1, not here
 # This allows proper tty handling and respawn on exit
