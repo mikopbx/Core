@@ -1693,7 +1693,9 @@ class Storage extends Injectable
                     'used_space' => $used_space,
                     'usage_percentage' => $usage_percentage,
                     'partitions' => [],
-                    'sys_disk' => true,
+                    // No MikoPBX partition layout here: sys_disk=true would make callers read
+                    // free space of a non-existent partition 4 and get 0 (GitHub #1441).
+                    'sys_disk' => false,
                 ];
             }
 
