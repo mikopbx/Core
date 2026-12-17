@@ -299,8 +299,10 @@ class SIPConf extends AsteriskConfigClass
         $tlsPort            = (string)PbxSettings::getPortByKey(PbxSettings::TLS_PORT);
         $timeZone           = PbxSettings::getValueByKey(PbxSettings::PBX_TIMEZONE);
 
-        $now_hash           = md5($timeZone.$topology . $externalHostName . $extIpAddress . $sipPort . $externalSipPort . $tlsPort . $externalTlsPort . implode('', $subnets)
-            . (int)$this->isIpv6Enabled());  // #1109: IPv6 sockets need a restart, not a reload
+        // #1109: IPv6 sockets need a restart, not a reload
+        $now_hash = md5($timeZone . $topology . $externalHostName . $extIpAddress . $sipPort
+            . $externalSipPort . $tlsPort . $externalTlsPort . implode('', $subnets)
+            . (int)$this->isIpv6Enabled());
 
         $old_hash        = '';
 
