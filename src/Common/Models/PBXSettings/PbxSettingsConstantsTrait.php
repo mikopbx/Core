@@ -306,6 +306,8 @@ trait PbxSettingsConstantsTrait
     public const string NTP_SERVER = 'NTPServer';
     /** @FieldType('string') */
     public const string JWT_SECRET = 'JWTSecret';
+    /** @FieldType('integer') */
+    public const string AUTH_EPOCH = 'AuthEpoch'; // Admin session generation, see AuthEpoch (#1235)
     /** @FieldType('string') */
     public const string WWW_ENCRYPTION_KEY = 'WWWEncryptionKey';
 

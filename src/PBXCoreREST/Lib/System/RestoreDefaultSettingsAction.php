@@ -20,6 +20,7 @@
 
 namespace MikoPBX\PBXCoreREST\Lib\System;
 
+use MikoPBX\Common\Library\Auth\AuthEpoch;
 use MikoPBX\Common\Models\ApiKeys;
 use MikoPBX\Common\Models\AsteriskManagerUsers;
 use MikoPBX\Common\Models\AsteriskRestUsers;
@@ -98,6 +99,28 @@ class RestoreDefaultSettingsAction extends Injectable
         // Initialize event publisher if channel ID provided
         if (!empty($asyncChannelId)) {
             self::$eventPublisher = new SystemMaintenanceEvents($asyncChannelId);
+        }
+
+        // First step, after the busy timeout is set: end every admin session (#1235).
+        // Requests already authorized finish; any token issued before this point, or by a refresh
+        // racing it, is rejected from now on.
+        // Without it the reset would wipe the data and leave old sessions alive: stop before deleting.
+        $epochError = '';
+        if (!AuthEpoch::bump($epochError)) {
+            SystemMessages::sysLogMsg(
+                __METHOD__,
+                'Factory reset aborted: failed to revoke admin sessions (AuthEpoch): ' . $epochError,
+                LOG_ERR
+            );
+            $res->messages['error'][] = 'Factory reset aborted: failed to revoke admin sessions';
+            $res->httpCode = 500;
+            // The delete-all modal restores itself only on a failed final stage
+            self::publishEvent(SystemMaintenanceEvents::DELETE_ALL_STAGE_FINAL, [
+                'progress' => 100,
+                'result' => false,
+                'messages' => $res->messages['error'],
+            ]);
+            return $res;
         }
 
         $rm     = Util::which('rm');
@@ -215,6 +238,7 @@ class RestoreDefaultSettingsAction extends Injectable
             PbxSettings::WEB_ADMIN_LOGIN,
             PbxSettings::WEB_ADMIN_PASSWORD,
             PbxSettings::WEB_ADMIN_LANGUAGE,
+            PbxSettings::AUTH_EPOCH,             // Never go back to an older session generation
         ];
         foreach ($defaultValues as $key => $defaultValue) {
             if (in_array($key, $fixedKeys, true)) {
@@ -253,6 +277,19 @@ class RestoreDefaultSettingsAction extends Injectable
             'messageKey' => 'gs_DeleteAllStageFinalizing',
             'progress' => 95
         ]);
+
+        // Second bump: also end sessions minted during the wipe, e.g. by a passkey deleted later
+        // in the reset, and undo an in-flight write of an older generation (#1235).
+        // A failure must not stop the reboot of a wiped system: report it and go on. Such sessions
+        // then survive until Redis restarts, their access tokens until they expire.
+        if (!AuthEpoch::bump($epochError)) {
+            SystemMessages::sysLogMsg(
+                __METHOD__,
+                'Failed to revoke sessions opened during the reset: ' . $epochError,
+                LOG_ERR
+            );
+            $res->messages['error'][] = 'Failed to revoke admin sessions opened during the reset';
+        }
 
         // Check if there were errors during deletion
         if (!$res->success && !empty($res->messages)) {

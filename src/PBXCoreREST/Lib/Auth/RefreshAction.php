@@ -21,6 +21,7 @@ declare(strict_types=1);
 
 namespace MikoPBX\PBXCoreREST\Lib\Auth;
 
+use MikoPBX\Common\Library\Auth\AuthEpoch;
 use MikoPBX\Common\Library\Auth\RedisTokenStorage;
 use MikoPBX\Common\Models\PbxSettings;
 use MikoPBX\Common\Providers\ManagedCacheProvider;
@@ -150,6 +151,9 @@ class RefreshAction
             'userId' => $userId,
             'role' => $sessionParams[SessionController::ROLE] ?? 'user',
             'language' => $language,
+            // The generation of the refresh session, not the current one: a refresh racing
+            // a factory reset must not mint a token of the new generation (#1235)
+            AuthEpoch::CLAIM => $sessionParams[AuthEpoch::CLAIM] ?? 0,
         ], JWTHelper::ACCESS_TOKEN_TTL);
 
         // Token rotation (optional, for enhanced security)

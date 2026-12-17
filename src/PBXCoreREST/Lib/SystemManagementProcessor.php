@@ -152,21 +152,10 @@ class SystemManagementProcessor extends Injectable
      */
     private static function handleRestoreDefault(array $data): PBXApiResult
     {
-        // Check if async channel ID is provided
-        $asyncChannelId = $data['asyncChannelId'] ?? '';
-
-        if (!empty($asyncChannelId)) {
-            // Async mode - process with WebSocket events
-            $res = RestoreDefaultSettingsAction::main($asyncChannelId);
-        } else {
-            // Sync mode - retry logic
-            $ch = 0;
-            do {
-                $ch++;
-                $res = RestoreDefaultSettingsAction::main();
-                sleep(1);
-            } while ($ch <= 10 && !$res->success);
-        }
+        // #1235: no retry loop here. main() revokes sessions first and reports partial failures in
+        // messages. WorkerApiCommands::executeWithRetry() re-runs it when a later step throws
+        // "database is locked"; a failed revocation is not retried, it aborts the reset (#1457).
+        $res = RestoreDefaultSettingsAction::main($data['asyncChannelId'] ?? '');
 
         if ($res->success) {
             PbxSettings::setValueByKey(PbxSettings::PBX_SETTINGS_WAS_RESET, '1');

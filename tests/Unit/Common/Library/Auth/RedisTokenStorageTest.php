@@ -46,7 +46,7 @@ class RedisTokenStorageTest extends TestCase
         }
         $pipe->exec();
 
-        $this->storage = new RedisTokenStorage($this->redis);
+        $this->storage = new RedisTokenStorage($this->redis, 0);
         foreach (['alice', 'bob'] as $userId) {
             for ($i = 0; $i < self::TOKENS_PER_USER; $i++) {
                 $this->storage->save("$userId-token-$i", ['userId' => $userId]);

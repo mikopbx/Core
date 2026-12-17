@@ -38,6 +38,10 @@ Phalcon DI service providers. Repo-wide rules live in the root `AGENTS.md`.
 ## Other gotchas
 - `JwtProvider::LEEWAY` must stay equal to `JWTHelper::LEEWAY`. The signing secret is
   `PbxSettings::JWT_SECRET` (auto-generated on first use).
+- Every access JWT, refresh record and passkey session token carries `AuthEpoch::CLAIM`;
+  `JwtProvider`, `JWTHelper` and `RedisTokenStorage::get()` reject other generations. A factory
+  reset calls `AuthEpoch::bump()` first. Code that re-issues a token must copy the claim from
+  the session it came from, never read the current generation (#1235).
 - `LanguageProvider` decides CLI language by a hard-coded list of EventBus worker classes
   (`isApiOrModelEventProcess()`); a new worker that emits user-facing text must be added
   there or it falls back to `SSH_LANGUAGE`. Unknown web languages normalize to `en`.

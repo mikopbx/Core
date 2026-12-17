@@ -21,6 +21,7 @@ declare(strict_types=1);
 
 namespace MikoPBX\PBXCoreREST\Lib\Auth;
 
+use MikoPBX\Common\Library\Auth\AuthEpoch;
 use MikoPBX\Common\Library\Auth\CredentialsValidator;
 use MikoPBX\Common\Library\Auth\RedisTokenStorage;
 use MikoPBX\Common\Providers\ManagedCacheProvider;
@@ -126,11 +127,15 @@ class LoginAction
         // FILTER_VALIDATE_BOOLEAN normalises both that and a real bool from JSON.
         $rememberMe = filter_var($data['rememberMe'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
+        // Session generation, read before the credentials are checked: a factory reset that
+        // starts during the check must revoke the session it produces (#1235)
+        $currentEpoch = AuthEpoch::current();
+
         $sessionParams = null;
 
         // Method 1: Passkey authentication via sessionToken
         if ($sessionToken !== null) {
-            $sessionParams = self::authenticateWithSessionToken($sessionToken, $cache);
+            $sessionParams = self::authenticateWithSessionToken($sessionToken, $cache, $currentEpoch);
         }
         // Method 2: Password authentication (using shared CredentialsValidator)
         elseif ($login !== null && $password !== null) {
@@ -174,11 +179,15 @@ class LoginAction
             ? $data['language']
             : \MikoPBX\Common\Models\PbxSettings::getValueByKey(\MikoPBX\Common\Models\PbxSettings::WEB_ADMIN_LANGUAGE);
 
+        // Session generation: a passkey session token carries the one it was issued in (#1235)
+        $authEpoch = $sessionParams[AuthEpoch::CLAIM] ?? $currentEpoch;
+
         // Generate JWT access token
         $accessToken = JWTHelper::generate([
             'userId' => $userId,
             'role' => $sessionParams[SessionController::ROLE] ?? 'user',
             'language' => $language,
+            AuthEpoch::CLAIM => $authEpoch,
         ], JWTHelper::ACCESS_TOKEN_TTL);
 
         // Generate refresh token
@@ -197,6 +206,7 @@ class LoginAction
             'clientIp' => $clientIp,
             'userAgent' => $userAgent,
             'language' => $language,
+            AuthEpoch::CLAIM => $authEpoch,
         ]);
 
         if (!$tokenStorage->save($refreshToken, $tokenData, JWTHelper::REFRESH_TOKEN_TTL)) {
@@ -241,9 +251,10 @@ class LoginAction
      *
      * @param string $sessionToken One-time session token
      * @param \Phalcon\Cache\Adapter\AdapterInterface $cache Cache service
+     * @param int $currentEpoch Current session generation
      * @return array<string, mixed>|null Session parameters or null if invalid
      */
-    private static function authenticateWithSessionToken(string $sessionToken, $cache): ?array
+    private static function authenticateWithSessionToken(string $sessionToken, $cache, int $currentEpoch): ?array
     {
         $tokenKey = "passkey:session-token:{$sessionToken}";
 
@@ -259,7 +270,12 @@ class LoginAction
 
         $sessionParams = json_decode($sessionData, true);
 
-        return is_array($sessionParams) ? $sessionParams : null;
+        // A factory reset since passkey verification revoked this token (#1235)
+        if (!is_array($sessionParams) || !AuthEpoch::matches($sessionParams, $currentEpoch)) {
+            return null;
+        }
+
+        return $sessionParams;
     }
 
 

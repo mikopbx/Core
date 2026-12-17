@@ -61,13 +61,28 @@ class RedisTokenStorage
     private \Redis $redis;
 
     /**
+     * Session generation tokens are checked against; read once per instance (#1235)
+     */
+    private ?int $authEpoch;
+
+    /**
      * Constructor
      *
      * @param \Redis $redis Redis adapter from DI container
+     * @param int|null $authEpoch Session generation; null reads AuthEpoch::current() on first use
      */
-    public function __construct(\Redis $redis)
+    public function __construct(\Redis $redis, ?int $authEpoch = null)
     {
         $this->redis = $redis;
+        $this->authEpoch = $authEpoch;
+    }
+
+    /**
+     * Session generation of this instance
+     */
+    private function authEpoch(): int
+    {
+        return $this->authEpoch ??= AuthEpoch::current();
     }
 
     /**
@@ -85,8 +100,8 @@ class RedisTokenStorage
     {
         $key = $this->buildKey($refreshToken);
 
-        // Add metadata
-        $data = array_merge($sessionData, [
+        // Stamp the current generation unless the session carries the one it was issued in (#1235)
+        $data = array_merge([AuthEpoch::CLAIM => $this->authEpoch()], $sessionData, [
             'createdAt' => time(),
             'lastUsedAt' => time(),
         ]);
@@ -120,7 +135,8 @@ class RedisTokenStorage
 
         $data = json_decode($json, true);
 
-        return is_array($data) ? $data : null;
+        // A session of another generation was revoked by AuthEpoch::bump() (#1235)
+        return is_array($data) && AuthEpoch::matches($data, $this->authEpoch()) ? $data : null;
     }
 
     /**
@@ -143,8 +159,10 @@ class RedisTokenStorage
             return false; // Old token not found
         }
 
-        // Preserve createdAt from old token
+        // Preserve createdAt and the generation of the old token: a rotation racing
+        // AuthEpoch::bump() must not move the session into the new generation (#1235)
         $data = array_merge($sessionData, [
+            AuthEpoch::CLAIM => $oldData[AuthEpoch::CLAIM] ?? 0,
             'createdAt' => $oldData['createdAt'] ?? time(),
             'lastUsedAt' => time(),
         ]);
@@ -238,17 +256,14 @@ class RedisTokenStorage
     /**
      * Check if token exists
      *
-     * Fast existence check without retrieving data.
+     * Reads the record: a token of a revoked generation does not count (#1235).
      *
      * @param string $refreshToken Token to check
      * @return bool True if token exists
      */
     public function exists(string $refreshToken): bool
     {
-        $key = $this->buildKey($refreshToken);
-
-        $result = $this->redis->exists($key);
-        return is_int($result) && $result > 0;
+        return $this->get($refreshToken) !== null;
     }
 
     /**

@@ -137,6 +137,7 @@ trait PbxSettingsDefaultValuesTrait
             PbxSettings::MAIL_PLAIN_TEXT => '0',
             PbxSettings::CLOUD_INSTANCE_ID => '',
             PbxSettings::JWT_SECRET => '',
+            PbxSettings::AUTH_EPOCH => '0',
             PbxSettings::DISABLE_ALL_MODULES => '0',
             PbxSettings::MODULES_LEGACY_INSTALL_PIPELINE => '0',
             PbxSettings::LICENSE_V2_ENABLED => '0',
