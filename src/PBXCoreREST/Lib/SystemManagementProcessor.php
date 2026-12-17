@@ -153,7 +153,8 @@ class SystemManagementProcessor extends Injectable
     private static function handleRestoreDefault(array $data): PBXApiResult
     {
         // #1235: no retry loop here. main() revokes sessions first and reports partial failures in
-        // messages. WorkerApiCommands::executeWithRetry() still re-runs it on "database is locked".
+        // messages. WorkerApiCommands::executeWithRetry() re-runs it when a later step throws
+        // "database is locked"; a failed revocation is not retried, it aborts the reset (#1457).
         $res = RestoreDefaultSettingsAction::main($data['asyncChannelId'] ?? '');
 
         if ($res->success) {
