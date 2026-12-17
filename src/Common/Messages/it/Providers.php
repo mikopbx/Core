@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => 'Controlli totali',
     'pr_TransportProtocolTooltip_desc' => 'Scelta del protocollo per trasmettere messaggi SIP.',
     'pr_TransportProtocolTooltip_header' => 'Protocollo di trasporto',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'lo stesso, ma tramite il socket IPv6 del centralino. Per provider raggiungibili solo via IPv6. Richiede IPv6 su un\'interfaccia di rete, altrimenti si usa la variante IPv4',
     'pr_TransportProtocolTooltip_protocols_header' => 'Protocolli disponibili',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'Utilizzare udp,tcp per massima compatibilità',
     'pr_TransportProtocolTooltip_rec_provider' => 'Protocollo specifico - solo se richiesto dal provider',

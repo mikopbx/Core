@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => '总检查次数',
     'pr_TransportProtocolTooltip_desc' => '选择传输SIP消息的协议。',
     'pr_TransportProtocolTooltip_header' => '传输协议',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => '同上，但通过 PBX 的 IPv6 套接字。适用于只能通过 IPv6 访问的提供商。需要在网络接口上启用 IPv6，否则使用 IPv4 版本',
     'pr_TransportProtocolTooltip_protocols_header' => '可用协议',
     'pr_TransportProtocolTooltip_rec_compatibility' => '使用udp,tcp以获得最大兼容性',
     'pr_TransportProtocolTooltip_rec_provider' => '特定协议 - 仅在提供商要求时',

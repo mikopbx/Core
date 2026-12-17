@@ -132,6 +132,10 @@ class ProviderSipTooltipManager extends ProviderTooltipManager {
                     definition: globalTranslate.pr_TransportProtocolTooltip_tls_desc
                 },
                 {
+                    term: globalTranslate.pr_TransportProtocolTooltip_ipv6,
+                    definition: globalTranslate.pr_TransportProtocolTooltip_ipv6_desc
+                },
+                {
                     term: globalTranslate.pr_TransportProtocolTooltip_recommendations_header,
                     definition: null
                 }

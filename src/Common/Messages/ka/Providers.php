@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => 'ჯამური შემოწმებები',
     'pr_TransportProtocolTooltip_desc' => 'SIP შეტყობინებების გადაცემის პროტოკოლის არჩევა.',
     'pr_TransportProtocolTooltip_header' => 'ტრანსპორტული პროტოკოლი',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'იგივე, მაგრამ PBX-ის IPv6 სოკეტით. პროვაიდერებისთვის, რომლებიც მხოლოდ IPv6-ით არის ხელმისაწვდომი. საჭიროა IPv6 ქსელურ ინტერფეისზე, წინააღმდეგ შემთხვევაში გამოიყენება IPv4 ვარიანტი',
     'pr_TransportProtocolTooltip_protocols_header' => 'ხელმისაწვდომი პროტოკოლები',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'გამოიყენეთ udp,tcp მაქსიმალური თავსებადობისთვის',
     'pr_TransportProtocolTooltip_rec_provider' => 'კონკრეტული პროტოკოლი - მხოლოდ თუ პროვაიდერი მოითხოვს',

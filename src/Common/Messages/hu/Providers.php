@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => 'Összes ellenőrzés',
     'pr_TransportProtocolTooltip_desc' => 'SIP üzenetek átvitelének protokoll választása.',
     'pr_TransportProtocolTooltip_header' => 'Átviteli protokoll',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'ugyanaz, de az alközpont IPv6 socketjén keresztül. Csak IPv6-on elérhető szolgáltatókhoz. Hálózati interfészen IPv6 szükséges, különben az IPv4 változat lesz használva',
     'pr_TransportProtocolTooltip_protocols_header' => 'Elérhető protokollok',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'Használja udp,tcp-t a maximális kompatibilitáshoz',
     'pr_TransportProtocolTooltip_rec_provider' => 'Konkrét protokoll - csak ha szolgáltató megköveteli',

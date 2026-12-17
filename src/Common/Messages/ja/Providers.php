@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => '総チェック数',
     'pr_TransportProtocolTooltip_desc' => 'SIPメッセージ送信のプロトコル選択。',
     'pr_TransportProtocolTooltip_header' => 'トランスポートプロトコル',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => '同じですが、PBXのIPv6ソケットを使用します。IPv6でのみ到達可能なプロバイダー向け。ネットワークインターフェースでIPv6が必要です。ない場合はIPv4版が使用されます',
     'pr_TransportProtocolTooltip_protocols_header' => '利用可能プロトコル',
     'pr_TransportProtocolTooltip_rec_compatibility' => '最大互換性にはudp,tcpを使用',
     'pr_TransportProtocolTooltip_rec_provider' => '特定プロトコル - プロバイダーが要求する場合のみ',

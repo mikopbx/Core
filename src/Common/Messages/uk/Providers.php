@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => 'Всього перевірок',
     'pr_TransportProtocolTooltip_desc' => 'Вибір протоколу для передачі SIP повідомлень.',
     'pr_TransportProtocolTooltip_header' => 'Транспортний протокол',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'те саме, але через IPv6-сокет АТС. Для провайдерів, доступних лише через IPv6. Потрібен IPv6 на мережевому інтерфейсі, інакше використовується IPv4-варіант',
     'pr_TransportProtocolTooltip_protocols_header' => 'Доступні протоколи',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'Використовуйте udp,tcp для максимальної сумісності',
     'pr_TransportProtocolTooltip_rec_provider' => 'Конкретний протокол - тільки якщо вимагає провайдер',

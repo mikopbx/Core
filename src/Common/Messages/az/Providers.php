@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => 'Ümumi yoxlamalar',
     'pr_TransportProtocolTooltip_desc' => 'SIP mesajlarının ötürülməsi üçün protokolun seçimi.',
     'pr_TransportProtocolTooltip_header' => 'Nəqliyyat protokolu',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'eyni, lakin ATS-in IPv6 soketi ilə. Yalnız IPv6 ilə əlçatan provayderlər üçün. Şəbəkə interfeysində IPv6 tələb olunur, əks halda IPv4 variantı istifadə olunur',
     'pr_TransportProtocolTooltip_protocols_header' => 'Mövcud protokollar',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'Maksimal uyğunluq üçün udp,tcp istifadə edin',
     'pr_TransportProtocolTooltip_rec_provider' => 'Xüsusi protokol - yalnız provayder tələb edərsə',

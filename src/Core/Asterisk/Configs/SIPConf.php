@@ -140,6 +140,9 @@ class SIPConf extends AsteriskConfigClass
      */
     protected ?array $data_rout = null;
 
+    /** Lazily computed: whether IPv6 transports are emitted in this generation. */
+    private ?bool $ipv6Enabled = null;
+
     /**
      * Cache key holding the list of provider hostnames that need periodic
      * DNS resolution for identify match=. Written at the end of each
@@ -296,7 +299,8 @@ class SIPConf extends AsteriskConfigClass
         $tlsPort            = (string)PbxSettings::getPortByKey(PbxSettings::TLS_PORT);
         $timeZone           = PbxSettings::getValueByKey(PbxSettings::PBX_TIMEZONE);
 
-        $now_hash           = md5($timeZone.$topology . $externalHostName . $extIpAddress . $sipPort . $externalSipPort . $tlsPort . $externalTlsPort . implode('', $subnets));
+        $now_hash           = md5($timeZone.$topology . $externalHostName . $extIpAddress . $sipPort . $externalSipPort . $tlsPort . $externalTlsPort . implode('', $subnets)
+            . (int)$this->isIpv6Enabled());  // #1109: IPv6 sockets need a restart, not a reload
 
         $old_hash        = '';
 
@@ -1305,7 +1309,8 @@ class SIPConf extends AsteriskConfigClass
         // Save topology hash
         $varEtcDir = $this->config->path('core.varEtcDir');
         $hash = md5($timeZone . $topology . $externalHostName . $extIpAddress .
-                   $sipPort . $externalSipPort . $tlsPort . $externalTlsPort . implode('', $subnets));
+                   $sipPort . $externalSipPort . $tlsPort . $externalTlsPort . implode('', $subnets)
+                   . (int)$this->isIpv6Enabled());
         file_put_contents($varEtcDir . self::TOPOLOGY_HASH_FILE, $hash);
 
         $conf .= "\n";
@@ -1353,7 +1358,7 @@ class SIPConf extends AsteriskConfigClass
             "{$transportParams['natConf']}\n\n";
 
         // Check if IPv6 is enabled on any interface
-        if ($this->hasIpv6Interfaces()) {
+        if ($this->isIpv6Enabled()) {
             // IPv6 UDP transport
             $conf .= "[transport-udp-ipv6]\n" .
                 "$typeTransport\n" .
@@ -1408,7 +1413,7 @@ class SIPConf extends AsteriskConfigClass
             "{$transportParams['natConf']}\n\n";
 
         // Check if IPv6 is enabled on any interface
-        if ($this->hasIpv6Interfaces()) {
+        if ($this->isIpv6Enabled()) {
             // IPv6 TLS transport
             $conf .= "[transport-tls-ipv6]\n" .
                 "$typeTransport\n" .
@@ -1607,12 +1612,27 @@ class SIPConf extends AsteriskConfigClass
         $conf .= "[provider-endpoint-tcp](provider-endpoint-base,!)\n" .
             "transport = transport-tcp\n\n";
 
+        // #1109: IPv6 templates exist only together with the transport-*-ipv6 sockets
+        $ipv6 = $this->isIpv6Enabled();
+        if ($ipv6) {
+            $conf .= "[provider-endpoint-udp-ipv6](provider-endpoint-base,!)\n" .
+                "transport = transport-udp-ipv6\n\n";
+
+            $conf .= "[provider-endpoint-tcp-ipv6](provider-endpoint-base,!)\n" .
+                "transport = transport-tcp-ipv6\n\n";
+        }
+
         // Only add TLS template if certificates are available
         $certs = SslCertificateService::prepareAsteriskCertificates('asterisk-pjsip');
         if (!empty($certs['certPath']) && !empty($certs['keyPath'])) {
             $conf .= "[provider-endpoint-tls](provider-endpoint-base,!)\n" .
                 "transport = transport-tls\n" .
                 "media_encryption = sdes\n\n";
+            if ($ipv6) {
+                $conf .= "[provider-endpoint-tls-ipv6](provider-endpoint-base,!)\n" .
+                    "transport = transport-tls-ipv6\n" .
+                    "media_encryption = sdes\n\n";
+            }
         }
 
         return $conf;
@@ -1702,18 +1722,42 @@ class SIPConf extends AsteriskConfigClass
      * Get the transport type for a provider
      *
      * @param array $provider Provider data
-     * @return string Transport type (udp, tcp, tls) - defaults to udp
+     * @return string Transport type (udp, tcp, tls, udp-ipv6, tcp-ipv6, tls-ipv6) - defaults to udp
      */
     private function getProviderTransport(array $provider): string
     {
-        $transport = trim($provider['transport'] ?? '');
+        return self::resolveProviderTransport($provider['transport'] ?? '', $this->isIpv6Enabled());
+    }
 
-        // Handle auto or empty transport
-        if (empty($transport) || $transport === Sip::TRANSPORT_AUTO) {
-            return 'udp';
+    /**
+     * Map the stored provider transport to the suffix of an emitted
+     * transport-* / provider-endpoint-* section.
+     *
+     * An IPv6 transport without IPv6 sockets falls back to its IPv4 flavour:
+     * referencing a section that is not emitted would break pjsip.conf (#1109).
+     *
+     * @param string $transport Stored value (udp,tcp | udp | tcp | tls | *-ipv6)
+     * @param bool $ipv6Enabled Whether transport-*-ipv6 sections are generated
+     * @return string udp, tcp, tls or their -ipv6 variants; auto/empty → udp
+     */
+    public static function resolveProviderTransport(string $transport, bool $ipv6Enabled): string
+    {
+        $transport = trim($transport);
+        if ($transport === '' || $transport === Sip::TRANSPORT_AUTO) {
+            return Sip::TRANSPORT_UDP;
         }
-
+        if (!$ipv6Enabled && str_ends_with($transport, '-ipv6')) {
+            return substr($transport, 0, -strlen('-ipv6'));
+        }
         return $transport;
+    }
+
+    /**
+     * Cached {@see hasIpv6Interfaces()} so templates and endpoints agree within one generation.
+     */
+    private function isIpv6Enabled(): bool
+    {
+        return $this->ipv6Enabled ??= $this->hasIpv6Interfaces();
     }
 
     /**
@@ -1986,7 +2030,7 @@ class SIPConf extends AsteriskConfigClass
         ];
 
         if (!empty($provider['transport']) && $provider['transport'] !== Sip::TRANSPORT_AUTO) {
-            $uniqueParams['transport'] = "transport-{$provider['transport']}";
+            $uniqueParams['transport'] = 'transport-' . $this->getProviderTransport($provider);
         }
         if (!empty($provider['outbound_proxy'])) {
             $uniqueParams['outbound_proxy'] = "sip:{$provider['outbound_proxy']}\;lr";
@@ -2429,6 +2473,14 @@ class SIPConf extends AsteriskConfigClass
         // Determine transport template
         $transport = $this->getProviderTransport($provider);
         $transportTemplate = "provider-endpoint-{$transport}";
+        $storedTransport = trim($provider['transport'] ?? '');
+        if (str_ends_with($storedTransport, '-ipv6') && $transport !== $storedTransport) {
+            SystemMessages::sysLogMsg(
+                __METHOD__,
+                "Provider {$provider['uniqid']}: transport '$storedTransport' needs IPv6 on a LAN interface,"
+                . " using '$transport'"
+            );
+        }
 
         // Check if customization is needed
         $fullOptions = array_merge($baseOptions, $uniqueParams);

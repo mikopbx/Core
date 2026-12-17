@@ -429,6 +429,8 @@ return [
     'pr_TotalChecks' => 'Всего проверок',
     'pr_TransportProtocolTooltip_desc' => 'Выбор протокола для передачи SIP сообщений.',
     'pr_TransportProtocolTooltip_header' => 'Транспортный протокол',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'то же, но через IPv6-сокет АТС. Для провайдеров, доступных только по IPv6. Нужен IPv6 на сетевом интерфейсе, иначе используется IPv4-вариант',
     'pr_TransportProtocolTooltip_protocols_header' => 'Доступные протоколы',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'Используйте udp,tcp для максимальной совместимости',
     'pr_TransportProtocolTooltip_rec_provider' => 'Конкретный протокол - только если требует провайдер',

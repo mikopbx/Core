@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => 'Συνολικοί έλεγχοι',
     'pr_TransportProtocolTooltip_desc' => 'Επιλογή πρωτοκόλλου για μετάδοση SIP μηνυμάτων.',
     'pr_TransportProtocolTooltip_header' => 'Πρωτόκολλο μεταφοράς',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'το ίδιο, αλλά μέσω της υποδοχής IPv6 του PBX. Για παρόχους προσβάσιμους μόνο μέσω IPv6. Απαιτεί IPv6 σε διεπαφή δικτύου, αλλιώς χρησιμοποιείται η παραλλαγή IPv4',
     'pr_TransportProtocolTooltip_protocols_header' => 'Διαθέσιμα πρωτόκολλα',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'Χρησιμοποιείτε udp,tcp για μέγιστη συμβατότητα',
     'pr_TransportProtocolTooltip_rec_provider' => 'Συγκεκριμένο πρωτόκολλο - μόνο αν το απαιτεί ο πάροχος',

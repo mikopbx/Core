@@ -579,7 +579,7 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             'transport' => [
                 'type' => 'string',
                 'description' => 'rest_schema_provider_transport',
-                'enum' => ['udp,tcp', 'udp', 'tcp', 'tls'],
+                'enum' => ['udp,tcp', 'udp', 'tcp', 'tls', 'udp-ipv6', 'tcp-ipv6', 'tls-ipv6'],
                 'sanitize' => 'string',
                 'default' => 'udp,tcp',
                 'example' => 'udp'

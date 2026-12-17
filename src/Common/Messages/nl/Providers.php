@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => 'Totaal controles',
     'pr_TransportProtocolTooltip_desc' => 'Protocolselectie voor SIP-berichtenverzending.',
     'pr_TransportProtocolTooltip_header' => 'Transportprotocol',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'hetzelfde, maar via de IPv6-socket van de PBX. Voor providers die alleen via IPv6 bereikbaar zijn. Vereist IPv6 op een netwerkinterface, anders wordt de IPv4-variant gebruikt',
     'pr_TransportProtocolTooltip_protocols_header' => 'Beschikbare protocollen',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'Gebruik udp,tcp voor maximale compatibiliteit',
     'pr_TransportProtocolTooltip_rec_provider' => 'Specifiek protocol - alleen als provider vereist',

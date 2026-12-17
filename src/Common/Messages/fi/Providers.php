@@ -420,6 +420,8 @@ return [
     'pr_TotalChecks' => 'Tarkistuksia yhteensä',
     'pr_TransportProtocolTooltip_desc' => 'Protokollan valinta SIP-viestien lähettämiseen.',
     'pr_TransportProtocolTooltip_header' => 'Kuljetusprotokolla',
+    'pr_TransportProtocolTooltip_ipv6' => 'udp-ipv6, tcp-ipv6, tls-ipv6',
+    'pr_TransportProtocolTooltip_ipv6_desc' => 'sama, mutta vaihteen IPv6-socketin kautta. Palveluntarjoajille, jotka ovat tavoitettavissa vain IPv6:lla. Vaatii IPv6:n verkkoliitännässä, muuten käytetään IPv4-versiota',
     'pr_TransportProtocolTooltip_protocols_header' => 'Saatavilla olevat protokollat',
     'pr_TransportProtocolTooltip_rec_compatibility' => 'Käytä udp,tcp maksimaalista yhteensopivuutta varten',
     'pr_TransportProtocolTooltip_rec_provider' => 'Tietty protokolla - vain jos palveluntarjoaja vaatii',
