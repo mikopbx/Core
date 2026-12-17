@@ -1093,6 +1093,10 @@ SH;
     /**
      * Retrieves the PID of a process by its name.
      *
+     * Both arguments are grep basic regular expressions matched against `ps -o pid,args`
+     * lines. A backslash is matched literally (PHP class names), so callers may pass a
+     * FQCN as is.
+     *
      * @param string $name Process name
      * @param string $exclude Process name to exclude
      * @return string Process IDs
@@ -1103,19 +1107,28 @@ SH;
         $grep = Util::which('grep');
         $awk = Util::which('awk');
 
-        $name = addslashes($name);
         $filterCmd = '';
         if (!empty($exclude)) {
-            $filterCmd = "| $grep -v " . escapeshellarg($exclude);
+            $filterCmd = "| $grep -v -e " . self::grepLiteralBackslashArg($exclude);
         }
 
         $out = [];
         self::mwExec(
-            "$ps -A -o 'pid,args' $filterCmd | $grep '$name' | $grep -v grep | $awk '{print $1}'",
+            "$ps -A -o 'pid,args' $filterCmd | $grep -e " . self::grepLiteralBackslashArg($name)
+            . " | $grep -v grep | $awk '{print $1}'",
             $out
         );
 
         return trim(implode(' ', $out));
+    }
+
+    /**
+     * Quotes a grep pattern for the shell so a backslash stays a literal character
+     * instead of starting a regex escape.
+     */
+    private static function grepLiteralBackslashArg(string $pattern): string
+    {
+        return escapeshellarg(str_replace('\\', '\\\\', $pattern));
     }
 
     /**

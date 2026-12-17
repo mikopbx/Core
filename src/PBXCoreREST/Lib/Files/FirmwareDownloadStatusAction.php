@@ -20,7 +20,9 @@
 
 namespace MikoPBX\PBXCoreREST\Lib\Files;
 
+use MikoPBX\Core\System\Directories;
 use MikoPBX\Core\System\Processes;
+use MikoPBX\Core\System\Util;
 use MikoPBX\PBXCoreREST\Lib\PBXApiResult;
 use Phalcon\Di\Injectable;
 
@@ -44,9 +46,16 @@ class FirmwareDownloadStatusAction extends Injectable
         clearstatcache();
         $res = new PBXApiResult();
         $res->processor = __METHOD__;
-        $res->success = true;
 
-        $firmwareDirTmp = dirname($imgFileName);
+        $firmwareDirTmp = self::resolveFirmwareDir($imgFileName);
+        if ($firmwareDirTmp === null) {
+            $res->success = false;
+            $res->messages['error'][] = 'Invalid firmware file name';
+            $res->httpCode = 400;
+            return $res;
+        }
+        $imgFileName = "$firmwareDirTmp/" . DownloadNewFirmwareAction::FIRMWARE_FILE_NAME;
+        $res->success = true;
         $progress_file = $firmwareDirTmp . '/progress';
 
         // Wait until a download process started
@@ -91,5 +100,36 @@ class FirmwareDownloadStatusAction extends Injectable
         }
 
         return $res;
+    }
+
+    /**
+     * Accepts only "<uploadDir>/<version>/update.img" as produced by DownloadNewFirmwareAction.
+     *
+     * The directory goes into a process lookup and its files are returned to the client, so
+     * anything else is rejected before touching the filesystem. The result is built from the
+     * configured upload dir (not realpath) because the downloader's command line holds that form.
+     *
+     * @param string $imgFileName Path received from the client
+     * @return string|null Firmware download directory, or null when the path is not acceptable
+     */
+    private static function resolveFirmwareDir(string $imgFileName): ?string
+    {
+        if (basename($imgFileName) !== DownloadNewFirmwareAction::FIRMWARE_FILE_NAME) {
+            return null;
+        }
+        $clientDir = dirname($imgFileName);
+        $version = basename($clientDir);
+        if (!DownloadNewFirmwareAction::isValidVersionDir($version)) {
+            return null;
+        }
+
+        $uploadDir = Directories::getDir(Directories::WWW_UPLOAD_DIR);
+        $realUploadDir = realpath($uploadDir);
+        $realDir = Util::resolvePathInside($uploadDir, $clientDir);
+        if ($realUploadDir === false || $realDir !== $realUploadDir . DIRECTORY_SEPARATOR . $version) {
+            return null;
+        }
+
+        return "$uploadDir/$version";
     }
 }

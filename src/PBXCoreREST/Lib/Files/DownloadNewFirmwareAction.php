@@ -21,12 +21,12 @@
 namespace MikoPBX\PBXCoreREST\Lib\Files;
 
 use MikoPBX\Common\Providers\TranslationProvider;
+use MikoPBX\Core\System\Directories;
 use MikoPBX\Core\System\Processes;
 use MikoPBX\Core\System\System;
 use MikoPBX\Core\System\Util;
 use MikoPBX\PBXCoreREST\Lib\PBXApiResult;
 use MikoPBX\PBXCoreREST\Workers\WorkerDownloader;
-use Phalcon\Di\Di;
 use Phalcon\Di\Injectable;
 
 /**
@@ -37,6 +37,9 @@ use Phalcon\Di\Injectable;
  */
 class DownloadNewFirmwareAction extends Injectable
 {
+    /** File the downloader writes into "<uploadDir>/<version>/". */
+    public const string FIRMWARE_FILE_NAME = 'update.img';
+
     /**
      * Downloads the firmware file from the provided URL.
      *
@@ -83,16 +86,12 @@ class DownloadNewFirmwareAction extends Injectable
         // Normalize to lowercase: WorkerDownloader compares against md5_file() which returns lowercase.
         $md5 = strtolower($md5);
 
-        $di = Di::getDefault();
-        if ($di !== null) {
-            $uploadDir = $di->getConfig()->path('www.uploadDir');
-        } else {
-            $uploadDir = '/tmp';
-        }
+        $uploadDir = Directories::getDir(Directories::WWW_UPLOAD_DIR);
         $version = $data['version'] ?? $md5;
         // Security: sanitize version to prevent shell injection via directory path
         $version = preg_replace('/[^a-zA-Z0-9._\-]/', '', (string)$version);
-        if ($version === '') {
+        // "." or ".." would point the cleanup below at the upload dir or its parent.
+        if (!self::isValidVersionDir($version)) {
             $version = (string)time();
         }
         $firmwareDirTmp = "$uploadDir/{$version}";
@@ -105,7 +104,7 @@ class DownloadNewFirmwareAction extends Injectable
         }
 
         $download_settings = [
-            'res_file' => "$firmwareDirTmp/update.img",
+            'res_file' => "$firmwareDirTmp/" . self::FIRMWARE_FILE_NAME,
             'url'      => $url,
             'md5'      => $md5,
         ];
@@ -123,5 +122,16 @@ class DownloadNewFirmwareAction extends Injectable
         $res->data[FilesConstants::D_STATUS] = FilesConstants::DOWNLOAD_IN_PROGRESS;
 
         return $res;
+    }
+
+    /**
+     * Whether a version string is safe to use as a directory name under the upload dir.
+     *
+     * @param string $version Version as sent by the client, after sanitizing
+     * @return bool
+     */
+    public static function isValidVersionDir(string $version): bool
+    {
+        return preg_match('/^[a-zA-Z0-9._\-]+$/', $version) === 1 && trim($version, '.') !== '';
     }
 }

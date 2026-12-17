@@ -144,19 +144,7 @@ class UpgradeFromImageAction extends Injectable
      */
     private static function confineToUploadDir(string $imageFileLocation): ?string
     {
-        $uploadDir = Directories::getDir(Directories::WWW_UPLOAD_DIR);
-        $allowedRoot = realpath($uploadDir);
-        if ($allowedRoot === false) {
-            return null;
-        }
-        $real = realpath($imageFileLocation);
-        if ($real === false) {
-            return null;
-        }
-        if (!str_starts_with($real, $allowedRoot . DIRECTORY_SEPARATOR) && $real !== $allowedRoot) {
-            return null;
-        }
-        return $real;
+        return Util::resolvePathInside(Directories::getDir(Directories::WWW_UPLOAD_DIR), $imageFileLocation);
     }
 
     /**

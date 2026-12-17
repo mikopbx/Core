@@ -237,33 +237,20 @@ class ImportCSVAction
      */
     private static function findUploadedCsv(string $uploadId): ?string
     {
-        $uploadRoot = realpath(Directories::getDir(Directories::WWW_UPLOAD_DIR));
-        if ($uploadRoot === false) {
-            return null;
-        }
-
-        $uploadDir = realpath($uploadRoot . DIRECTORY_SEPARATOR . $uploadId);
-        if ($uploadDir === false || !self::isPathInside($uploadDir, $uploadRoot) || !is_dir($uploadDir)) {
+        $uploadRoot = Directories::getDir(Directories::WWW_UPLOAD_DIR);
+        $uploadDir = Util::resolvePathInside($uploadRoot, $uploadRoot . DIRECTORY_SEPARATOR . $uploadId);
+        if ($uploadDir === null || !is_dir($uploadDir)) {
             return null;
         }
 
         foreach (glob($uploadDir . DIRECTORY_SEPARATOR . '*.csv') ?: [] as $candidate) {
-            $realFile = realpath($candidate);
-            if (
-                $realFile !== false
-                && is_file($realFile)
-                && self::isPathInside($realFile, $uploadDir)
-            ) {
+            $realFile = Util::resolvePathInside($uploadDir, $candidate);
+            if ($realFile !== null && is_file($realFile)) {
                 return $realFile;
             }
         }
 
         return null;
-    }
-
-    private static function isPathInside(string $path, string $directory): bool
-    {
-        return str_starts_with($path, rtrim($directory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR);
     }
     
     /**

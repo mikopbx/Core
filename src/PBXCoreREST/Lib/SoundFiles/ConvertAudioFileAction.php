@@ -134,14 +134,12 @@ class ConvertAudioFileAction extends Injectable
      */
     private static function validateUploadedSource(string $filename, string $category): array
     {
-        $uploadRoot = realpath(Directories::getDir(Directories::WWW_UPLOAD_DIR));
         $sourcePath = realpath($filename);
-        if ($uploadRoot === false || $sourcePath === false || !is_file($sourcePath)) {
+        if ($sourcePath === false || !is_file($sourcePath)) {
             return ['valid' => false, 'error' => 'Uploaded audio file was not found'];
         }
 
-        $insideUploadCache = str_starts_with($sourcePath, $uploadRoot . DIRECTORY_SEPARATOR);
-        if (!$insideUploadCache) {
+        if (Util::resolvePathInside(Directories::getDir(Directories::WWW_UPLOAD_DIR), $sourcePath) === null) {
             return ['valid' => false, 'error' => 'Uploaded audio file is outside upload-cache'];
         }
 

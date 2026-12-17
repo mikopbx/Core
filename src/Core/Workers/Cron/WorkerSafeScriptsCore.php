@@ -2195,7 +2195,12 @@ try {
     // If command-line arguments are provided, set the process title and check for active processes.
     if (isset($argv) && count($argv) > 1) {
         cli_set_process_title("{$workerClassname} {$argv[1]}");
-        $activeProcesses = Processes::getPidOfProcess("{$workerClassname} {$argv[1]}", posix_getpid());
+        // Drop our own PID by exact value: `grep -v <pid>` would also drop any line that merely
+        // contains those digits (another PID, an argument) and hide a running copy.
+        $activeProcesses = array_diff(
+            explode(' ', Processes::getPidOfProcess("{$workerClassname} {$argv[1]}")),
+            ['', (string)posix_getpid()]
+        );
         if (!empty($activeProcesses)) {
              return;
         }

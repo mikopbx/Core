@@ -985,4 +985,29 @@ class Util
         return file_exists('/offload/livecd');
     }
 
+    /**
+     * Resolves an existing path and returns it only when it lies strictly inside $root.
+     *
+     * Both sides go through realpath(), so "..", duplicate slashes and symlinks that
+     * point outside $root are rejected. $root itself is not "inside".
+     *
+     * @param string $root Directory the path must stay in
+     * @param string $path Path to check
+     * @return string|null Canonical path, or null when it is missing or outside $root
+     */
+    public static function resolvePathInside(string $root, string $path): ?string
+    {
+        // realpath() throws ValueError on a NUL byte; client input must get a plain rejection.
+        if (str_contains($root . $path, "\0")) {
+            return null;
+        }
+        $realRoot = realpath($root);
+        $realPath = realpath($path);
+        if ($realRoot === false || $realPath === false) {
+            return null;
+        }
+        $prefix = rtrim($realRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+
+        return str_starts_with($realPath, $prefix) ? $realPath : null;
+    }
 }

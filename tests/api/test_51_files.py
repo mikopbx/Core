@@ -218,19 +218,37 @@ class TestFilesAPI:
 
         print(f"✓ Firmware download validation rejected invalid payload: {error_text}")
 
+    # Upload cache once the storage disk is mounted (Directories::WWW_UPLOAD_DIR after Storage
+    # rewrites /mountpoint). firmwareStatus accepts only "<this dir>/<version>/update.img".
+    FIRMWARE_UPLOAD_DIR = '/storage/usbdisk1/mikopbx/tmp/www_cache/upload_cache'
+
+    def _prepare_firmware_dir(self, api_client, version, files):
+        """Create <upload dir>/<version>/ with the given files; skip when storage is absent.
+
+        WHY fixed names: DELETE /files removes only sound files and nothing cleans the upload
+        cache, so each run overwrites the same dirs instead of leaving new ones behind.
+        """
+        firmware_dir = f'{self.FIRMWARE_UPLOAD_DIR}/{version}'
+        for name, content in files.items():
+            response = api_client.put(f'files/{firmware_dir}/{name}', {
+                'filename': f'{firmware_dir}/{name}',
+                'content': content
+            })
+            if not response.get('result'):
+                pytest.skip(f"Cannot write into the upload dir (storage not mounted?): {response}")
+        return firmware_dir
+
     def test_05_firmware_status_complete_from_prepared_progress_file(self, api_client):
         """Test GET /files:firmwareStatus using prepared files instead of real downloader.
 
-        WHY: The endpoint contract is filesystem-driven. In Docker we can verify it
-        by creating the expected `progress` and image files via PUT /files/{path}
-        without spawning WorkerDownloader or touching the real firmware workflow.
+        WHY: The endpoint contract is filesystem-driven. We create the expected `progress` and
+        image files via PUT /files/{path} without spawning WorkerDownloader.
         """
-        run_id = uuid.uuid4().hex
-        firmware_dir = f'/tmp/mikopbx_firmware_status_{run_id}'
+        firmware_dir = self._prepare_firmware_dir(api_client, 'test-fw-status-complete', {
+            'update.img': 'fake firmware image payload',
+            'progress': '100',
+        })
         firmware_file = f'{firmware_dir}/update.img'
-
-        self._put_test_file(api_client, firmware_file, 'fake firmware image payload')
-        self._put_test_file(api_client, f'{firmware_dir}/progress', '100')
 
         response = api_client.get('files:firmwareStatus', params={'filename': firmware_file})
         assert_api_success(response, "Expected firmware status success for prepared completed download")
@@ -246,35 +264,58 @@ class TestFilesAPI:
         print(f"✓ Firmware status contract reports completed download for prepared files")
 
     def test_06_firmware_status_not_found(self, api_client):
-        """Test GET /files:firmwareStatus for non-existent firmware.
+        """Test GET /files:firmwareStatus for a download dir without a progress file.
 
-        WHY: Verifies the endpoint returns the documented error structure when no
-        prepared download state exists.
+        WHY: The dir exists as soon as downloadFirmware returns, before the downloader writes
+        `progress`; the endpoint must report NOT_FOUND (422) with progress 0, not reject it.
         """
-        test_firmware = '/tmp/nonexistent_firmware_12345.img'
+        firmware_dir = self._prepare_firmware_dir(api_client, 'test-fw-status-no-progress', {'update.img': 'partial'})
 
         response = api_client.get_raw(
             'files:firmwareStatus',
-            params={'filename': test_firmware}
+            params={'filename': f'{firmware_dir}/update.img'}
         )
 
-        # Non-existent firmware → success=false → HTTP 422
         assert response.status_code == 422, \
-            f"Expected HTTP 422 for non-existent firmware, got {response.status_code}"
-
+            f"Expected HTTP 422 for a download without progress, got {response.status_code}"
         body = response.json()
-        assert body.get('result') is False, \
-            f"Expected result=false for non-existent firmware: {body}"
-
-        # Verify response has expected data structure
+        assert body.get('result') is False, f"Expected result=false: {body}"
         data = body.get('data', {})
-        assert 'd_status_progress' in data, \
-            f"Missing d_status_progress in error response: {data}"
-        assert data['d_status_progress'] == '0', \
-            f"Expected progress=0 for not found, got: {data['d_status_progress']}"
+        assert data.get('d_status_progress') == '0', \
+            f"Expected progress=0 for not found, got: {data}"
 
-        print(f"✓ Firmware status returns 422 with proper error structure for non-existent file")
-        print(f"  Response: result={body['result']}, data={data}")
+        print(f"✓ Firmware status returns 422 with progress 0 for a download without progress")
+
+    @pytest.mark.parametrize('filename,expected_codes', [
+        ('/tmp/nonexistent_firmware_12345.img', {400}),
+        ('/tmp/mikopbx_firmware_status/update.img', {400}),
+        # The WAF already answers 403 to "..", the action itself would answer 400.
+        (f'{FIRMWARE_UPLOAD_DIR}/../update.img', {400, 403}),
+        (f'{FIRMWARE_UPLOAD_DIR}/test/firmware.img', {400}),
+    ])
+    def test_06b_firmware_status_rejects_path_outside_upload_dir(self, api_client, filename, expected_codes):
+        """GHSA-q35g-m799-x8pp: only <upload dir>/<version>/update.img is accepted."""
+        response = api_client.get_raw('files:firmwareStatus', params={'filename': filename})
+
+        assert response.status_code in expected_codes, \
+            f"Expected HTTP {expected_codes} for {filename}, got {response.status_code}: {response.text}"
+
+    def test_06c_firmware_status_rejects_shell_payload(self, api_client):
+        """GHSA-q35g-m799-x8pp: the reporter's payload is refused and never reaches a shell.
+
+        WHY GET /files/{path} afterwards: it is the only remote way to see the marker file the
+        injected command would have created (as root, in /tmp).
+        """
+        marker = f'/tmp/ghsa_q35g_{uuid.uuid4().hex}'
+        payload = f"/tmp/x'&id > {marker} #/firmware.img"
+
+        response = api_client.get_raw('files:firmwareStatus', params={'filename': payload})
+        assert response.status_code == 400, \
+            f"Expected HTTP 400 for shell payload, got {response.status_code}: {response.text}"
+
+        check = api_client.get_raw(f'files/{marker}')
+        assert check.status_code != 200 or not check.json().get('result'), \
+            f"Injected command created {marker}: {check.text}"
 
 class TestFilesEdgeCases:
     """Edge cases for Files API"""
@@ -395,21 +436,13 @@ class TestFilesEdgeCases:
             else:
                 print(f"⚠ Unexpected error: {str(e)[:50]}")
 
-    def test_07_firmware_status_missing_filename(self, api_client, is_docker):
+    def test_07_firmware_status_missing_filename(self, api_client):
         """Test GET /files:firmwareStatus without filename parameter"""
-        if is_docker:
-            pytest.skip("Docker limitation: empty filename resolves to non-deterministic path semantics")
+        response = api_client.get_raw('files:firmwareStatus', params={})
 
-        try:
-            response = api_client.get('files:firmwareStatus', params={})
-            if not response['result']:
-                print(f"✓ Missing filename parameter rejected")
-        except Exception as e:
-            if '400' in str(e) or '422' in str(e):
-                print(f"✓ Missing filename parameter rejected via HTTP error")
-            else:
-                print(f"⚠ Unexpected error: {str(e)[:50]}")
-
+        assert response.status_code == 400, \
+            f"Expected HTTP 400 without filename, got {response.status_code}: {response.text}"
+        assert response.json().get('result') is False
 
 if __name__ == '__main__':
     pytest.main([__file__, '-v', '-s'])
