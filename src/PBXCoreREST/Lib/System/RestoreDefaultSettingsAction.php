@@ -304,6 +304,12 @@ class RestoreDefaultSettingsAction extends Injectable
             sleep(3);
         }
 
+        // Second bump: also end sessions minted during the wipe, e.g. by a passkey deleted later
+        // in the reset, and undo an in-flight write of an older generation (#1235)
+        if (!AuthEpoch::bump()) {
+            SystemMessages::sysLogMsg(__METHOD__, 'Failed to revoke sessions opened during the reset', LOG_ERR);
+        }
+
         // Initiate system restart using unified method
         System::reboot();
 

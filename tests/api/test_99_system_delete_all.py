@@ -204,12 +204,12 @@ class TestSystemDeleteAllWARNING:
             print(f"\n✗ Error executing delete all: {str(e)}")
 
         # Outside the try: its broad except would swallow the assertion
-        if reset_started:
-            assert_old_session_revoked(api_client.base_url, old_token, old_cookies)
-            try:
-                wait_for_api_ready(api_client, timeout=300, interval=10, initial_delay=20)
-            except Exception as e:
-                print(f"\n✗ API did not come back: {str(e)}")
+        assert reset_started, "Factory reset did not start, session revocation not checked"
+        assert_old_session_revoked(api_client.base_url, old_token, old_cookies)
+        try:
+            wait_for_api_ready(api_client, timeout=300, interval=10, initial_delay=20)
+        except Exception as e:
+            print(f"\n✗ API did not come back: {str(e)}")
 
 
 def assert_old_session_revoked(base_url, old_token, old_cookies):
