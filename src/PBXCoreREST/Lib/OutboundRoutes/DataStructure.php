@@ -21,6 +21,7 @@ declare(strict_types=1);
 
 namespace MikoPBX\PBXCoreREST\Lib\OutboundRoutes;
 
+use MikoPBX\Common\Library\DialplanEntityIdentity;
 use MikoPBX\Common\Models\OutgoingRoutingTable;
 use MikoPBX\Common\Providers\TranslationProvider;
 use MikoPBX\PBXCoreREST\Lib\Common\AbstractDataStructure;
@@ -337,6 +338,9 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             'numberbeginswith' => [
                 'type' => 'string',
                 'description' => 'rest_schema_obr_numberbeginswith',
+                // Pasted verbatim into a REGEX() expression of extensions.conf
+                'pattern' => DialplanEntityIdentity::OUTBOUND_ROUTE_BEGINS_WITH_PATTERN,
+                'x-strict-pattern' => true,
                 'maxLength' => 64,
                 'sanitize' => 'string',
                 'example' => '00'
@@ -362,6 +366,9 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             'prepend' => [
                 'type' => 'string',
                 'description' => 'rest_schema_obr_prepend',
+                // Pasted verbatim into a Set() argument of extensions.conf
+                'pattern' => DialplanEntityIdentity::OUTBOUND_ROUTE_PREPEND_PATTERN,
+                'x-strict-pattern' => true,
                 'maxLength' => 20,
                 'sanitize' => 'string',
                 'example' => '8'

@@ -18,6 +18,7 @@ Reference: report_verified.md (April 11, 2026)
 
 import json
 import os
+import shlex
 import time
 
 import pytest
@@ -1476,6 +1477,198 @@ class TestEmployeeDialstringInjection:
             assert self._count_lines(api_client, f'same => n,Goto(outgoing,{dialstring},1)') == 1
         finally:
             api_client.delete(f'employees/{record_id}')
+
+
+# ============================================================================
+# Outbound route pattern / prepend injection into extensions.conf
+# (GHSA-qqcc-hm85-pwvf)
+# ============================================================================
+
+@pytest.mark.security
+class TestOutboundRoutePatternInjection:
+    """
+    The "begins with" pattern of an outbound route is pasted into a quoted
+    REGEX() argument of an ExecIf() line in the [outgoing] context, the prepend
+    into Set(number=...). A value that could end them, start a substitution or
+    another line must be rejected on create, PUT and PATCH (PATCH stored the
+    fields as sent), and a stored value of that kind must not be generated.
+    """
+
+    MARKER = 'OBRPROBE'
+    # The reported shape, with NoOp() in place of AGI(/bin/sh,...)
+    REPORTER_POC = f'1" ${{EXTEN}})}}"=="1"]?NoOp({MARKER}):NoOp())\n;'
+    INJECTED = [
+        ('numberbeginswith', REPORTER_POC),
+        ('numberbeginswith', f'1")}}"=="1"]?NoOp({MARKER}))'),
+        ('numberbeginswith', f'${{SET(X={MARKER})}}'),
+        ('numberbeginswith', f'8\nexten => 2986,1,NoOp({MARKER})'),
+        ('prepend', f'8)\nsame=>n,NoOp({MARKER}'),
+        ('prepend', f'${{SET(X={MARKER})}}'),
+    ]
+    INJECTED_IDS = ['reporter poc', 'quote', 'substitution', 'line break', 'prepend line break',
+                    'prepend substitution']
+    REGENERATE_CONFIGS = (
+        "php -r 'require_once \"Globals.php\";"
+        " MikoPBX\\Core\\Asterisk\\Configs\\ExtensionsConf::reload();' >/dev/null 2>&1; echo rc=$?"
+    )
+
+    def _base(self, provider_id):
+        return {'rulename': 'obr probe', 'providerid': provider_id, 'numberbeginswith': '8',
+                'restnumbers': 10, 'trimfrombegin': 1, 'prepend': '7'}
+
+    def _create(self, api_client, provider_id, **fields):
+        created = api_client.post('outbound-routes', dict(self._base(provider_id), **fields))
+        assert created.get('result') is True, created.get('messages')
+        return str(created['data']['id'])
+
+    def _regenerate(self, api_client):
+        regenerated = api_client.post('system:executeBashCommand', {'command': self.REGENERATE_CONFIGS})
+        output = regenerated.get('data', {}).get('output', '').strip()
+        assert output == 'rc=0', f'Config regeneration failed: {output}'
+
+    def _count_lines(self, api_client, text):
+        # Single-quoted: the dialplan text holds ${...}, which a double-quoted argument would expand.
+        # A missing file prints no count, so a check for an absent line cannot pass for nothing.
+        conf = '/etc/asterisk/extensions.conf'
+        check = api_client.post('system:executeBashCommand', {
+            'command': f'[ -f {conf} ] && {{ grep -cF {shlex.quote(text)} {conf}; true; }}'
+        })
+        return int(check['data']['output'].strip())
+
+    def _probe_lines(self, api_client):
+        """Regenerate extensions.conf synchronously and count the injected lines in it."""
+        self._regenerate(api_client)
+        return self._count_lines(api_client, self.MARKER)
+
+    @pytest.mark.parametrize('field,value', INJECTED, ids=INJECTED_IDS)
+    def test_injected_value_rejected_on_create(self, api_client, sample_sip_provider, field, value):
+        response = send_json(api_client, 'POST', 'outbound-routes',
+                             dict(self._base(sample_sip_provider), **{field: value}))
+        try:
+            assert response.status_code == 422, response.text[:300]
+            assert self._probe_lines(api_client) == 0
+        finally:
+            # Leave no injected route behind when the injection goes through
+            try:
+                created = (response.json() or {}).get('data') or {}
+            except ValueError:
+                created = {}
+            if created.get('id'):
+                api_client.delete(f"outbound-routes/{created['id']}")
+
+    def test_injected_value_rejected_on_update(self, api_client, sample_sip_provider):
+        record_id = self._create(api_client, sample_sip_provider)
+        try:
+            for field, value in self.INJECTED:
+                patch = send_json(api_client, 'PATCH', f'outbound-routes/{record_id}', {field: value})
+                assert patch.status_code == 422, (field, value, patch.text[:300])
+                put = send_json(api_client, 'PUT', f'outbound-routes/{record_id}',
+                                dict(self._base(sample_sip_provider), **{field: value}))
+                assert put.status_code == 422, (field, value, put.text[:300])
+            # Integer fields are no longer stored as sent by PATCH
+            patch = send_json(api_client, 'PATCH', f'outbound-routes/{record_id}',
+                              {'trimfrombegin': f'1}}\nexten => 2986,1,NoOp({self.MARKER})'})
+            assert patch.status_code in (200, 422), patch.text[:300]
+            record = api_client.get(f'outbound-routes/{record_id}')['data']
+            assert record['numberbeginswith'] == '8'
+            assert record['prepend'] == '7'
+            assert self.MARKER not in str(record['trimfrombegin'])
+            assert self._probe_lines(api_client) == 0
+        finally:
+            api_client.delete(f'outbound-routes/{record_id}')
+
+    def test_patch_with_unknown_provider_rejected(self, api_client, sample_sip_provider):
+        record_id = self._create(api_client, sample_sip_provider)
+        try:
+            patch = send_json(api_client, 'PATCH', f'outbound-routes/{record_id}',
+                              {'providerid': f'SIP-{self.MARKER}\n[{self.MARKER}]'})
+            assert patch.status_code == 404, patch.text[:300]
+            assert api_client.get(f'outbound-routes/{record_id}')['data']['providerid'] == sample_sip_provider
+        finally:
+            api_client.delete(f'outbound-routes/{record_id}')
+
+    def test_patch_keeps_unspecified_fields(self, api_client, sample_sip_provider):
+        """PATCH now goes through the full save path; a partial update must still be partial."""
+        record_id = self._create(api_client, sample_sip_provider, note='obr probe note')
+        try:
+            patch = send_json(api_client, 'PATCH', f'outbound-routes/{record_id}',
+                              {'numberbeginswith': '(8|7)9', 'prepend': '+7'})
+            assert patch.status_code == 200, patch.text[:300]
+            record = api_client.get(f'outbound-routes/{record_id}')['data']
+            assert record['numberbeginswith'] == '(8|7)9'
+            assert record['prepend'] == '+7'
+            assert record['rulename'] == 'obr probe'
+            assert record['note'] == 'obr probe note'
+            assert int(record['restnumbers']) == 10
+            assert int(record['trimfrombegin']) == 1
+            assert record['providerid'] == sample_sip_provider
+        finally:
+            api_client.delete(f'outbound-routes/{record_id}')
+
+    def test_patch_ignores_null_fields(self, api_client, sample_sip_provider):
+        """Generated clients send unchanged fields as null; they must stay as they are."""
+        record_id = self._create(api_client, sample_sip_provider)
+        try:
+            patch = send_json(api_client, 'PATCH', f'outbound-routes/{record_id}',
+                              {'rulename': None, 'providerid': None, 'numberbeginswith': None, 'prepend': '9'})
+            assert patch.status_code == 200, patch.text[:300]
+            record = api_client.get(f'outbound-routes/{record_id}')['data']
+            assert (record['rulename'], record['providerid'], record['numberbeginswith'], record['prepend']) == \
+                ('obr probe', sample_sip_provider, '8', '9')
+        finally:
+            api_client.delete(f'outbound-routes/{record_id}')
+
+    def test_route_saved_under_older_rules_keeps_working(self, api_client, sample_sip_provider):
+        """
+        The admin cabinet once accepted a `w` (dial pause) in the prepend and up to 99 rest digits.
+        Such a route is still generated (FILTER() always dropped the `w`), and a PATCH of another
+        field is not blocked by the stored values.
+        """
+        record_id = self._create(api_client, sample_sip_provider, numberbeginswith='(7|8)')
+        try:
+            api_client.post('system:executeBashCommand', {'command': (
+                f'sqlite3 -cmd ".timeout 5000" /cf/conf/mikopbx.db "UPDATE m_OutgoingRoutingTable '
+                f"SET prepend = '9w', restnumbers = '25' WHERE id = {int(record_id)}\""
+            )})
+            stored = api_client.get(f'outbound-routes/{record_id}')['data']
+            assert (stored['prepend'], int(stored['restnumbers'])) == ('9w', 25), stored
+            patch = send_json(api_client, 'PATCH', f'outbound-routes/{record_id}', {'note': 'obr probe legacy'})
+            assert patch.status_code == 200, patch.text[:300]
+            record = api_client.get(f'outbound-routes/{record_id}')['data']
+            assert (record['note'], record['prepend'], int(record['restnumbers'])) == ('obr probe legacy', '9w', 25)
+            self._regenerate(api_client)
+            assert self._count_lines(api_client, '${REGEX("^(7|8)[0-9]{25}$" ${EXTEN})}') == 1
+            assert self._count_lines(api_client, 'Set(number=9${EXTEN:1})') >= 1
+        finally:
+            api_client.delete(f'outbound-routes/{record_id}')
+
+    def test_valid_route_is_generated(self, api_client, sample_sip_provider):
+        record_id = self._create(api_client, sample_sip_provider, numberbeginswith='(8|7)[2-9]{2}', prepend='+7')
+        try:
+            self._regenerate(api_client)
+            context = f'{sample_sip_provider}-{record_id}-outgoing'
+            assert self._count_lines(api_client, '${REGEX("^(8|7)[2-9]{2}[0-9]{10}$" ${EXTEN})}') == 1
+            assert self._count_lines(api_client, f'[{context}]') == 1
+            assert self._count_lines(api_client, 'Set(number=+7${EXTEN:1})') >= 1
+        finally:
+            api_client.delete(f'outbound-routes/{record_id}')
+
+    def test_stored_injected_pattern_is_not_generated(self, api_client, sample_sip_provider):
+        """A row written another way (module, import, direct write) must not reach the dialplan either."""
+        record_id = self._create(api_client, sample_sip_provider)
+        try:
+            api_client.post('system:executeBashCommand', {'command': (
+                f'sqlite3 -cmd ".timeout 5000" /cf/conf/mikopbx.db "UPDATE m_OutgoingRoutingTable '
+                f"SET numberbeginswith = '1\\\")}}\\\"==\\\"1\\\"]?NoOp({self.MARKER}))' || char(10) || ';' "
+                f'WHERE id = {int(record_id)}"'
+            )})
+            # Without the read-back a locked database or a missing sqlite3 would pass for nothing
+            stored = api_client.get(f'outbound-routes/{record_id}')['data']['numberbeginswith']
+            assert self.MARKER in stored, stored
+            assert self._probe_lines(api_client) == 0
+            assert self._count_lines(api_client, f'[{sample_sip_provider}-{record_id}-outgoing]') == 0
+        finally:
+            api_client.delete(f'outbound-routes/{record_id}')
 
 if __name__ == '__main__':
     pytest.main([__file__, '-v', '-s', '--tb=long'])

@@ -2,6 +2,7 @@
 
 namespace MikoPBX\Core\Asterisk\Configs\Generators\Extensions;
 
+use MikoPBX\Common\Library\DialplanEntityIdentity;
 use MikoPBX\Common\Models\Iax;
 use MikoPBX\Common\Models\OutgoingRoutingTable;
 use MikoPBX\Common\Models\Providers;
@@ -11,6 +12,7 @@ use MikoPBX\Core\Asterisk\Configs\ExtensionsConf;
 use MikoPBX\Core\Asterisk\Configs\IAXConf;
 use MikoPBX\Core\Asterisk\Configs\SIPConf;
 use MikoPBX\Core\Asterisk\Configs\AsteriskConfigClass;
+use MikoPBX\Core\System\SystemMessages;
 
 class OutgoingContext extends AsteriskConfigClass
 {
@@ -112,7 +114,7 @@ class OutgoingContext extends AsteriskConfigClass
     {
 
         // Fetch outgoing routing table data ordered by priority
-        $routs = OutgoingRoutingTable::find(['order' => 'priority'])->toArray();
+        $routs = self::configSafeRoutes(OutgoingRoutingTable::find(['order' => 'priority'])->toArray());
 
         // Sort the routing table data by priority
         uasort($routs, ExtensionsConf::class . '::sortArrayByPriority');
@@ -151,6 +153,40 @@ class OutgoingContext extends AsteriskConfigClass
         }
 
         return $provider_contexts;
+    }
+
+    /**
+     * Keeps the routes whose provider and "begins with" pattern can be written into the dialplan.
+     *
+     * The provider is part of context names and Gosub() targets, the pattern is pasted into a quoted
+     * REGEX() argument, so a stored value that could end them, start a substitution or another line
+     * is not generated; the next route by priority may take its calls. The prepend is a Set() argument
+     * and keeps only the characters the dialplan filter lets through.
+     *
+     * @param array<int|string, array<string, mixed>> $routes Stored routes.
+     * @return array<int|string, array<string, mixed>> The routes to generate, `prepend` filtered.
+     */
+    public static function configSafeRoutes(array $routes): array
+    {
+        foreach ($routes as $key => $route) {
+            if (
+                DialplanEntityIdentity::isConfigSafeOutboundRoute(
+                    $route['providerid'] ?? null,
+                    $route['numberbeginswith'] ?? null
+                )
+            ) {
+                $routes[$key]['prepend'] = DialplanEntityIdentity::configSafePrepend($route['prepend'] ?? '');
+                continue;
+            }
+            SystemMessages::sysLogMsg(
+                __CLASS__,
+                'Skipped outbound route with an invalid provider or pattern: ' . (int)$route['id'],
+                LOG_WARNING
+            );
+            unset($routes[$key]);
+        }
+
+        return $routes;
     }
 
     /**
@@ -224,7 +260,7 @@ class OutgoingContext extends AsteriskConfigClass
 
         $restNumbers = (int)($rout['restnumbers'] ?? 0);
         if ($restNumbers > 0) {
-            $regexPattern = "[0-9]{" . $rout['restnumbers'] . "}$";
+            $regexPattern = "[0-9]{" . $restNumbers . "}$";
         } elseif ($restNumbers === 0) {
             $regexPattern = "$";
         } elseif ($restNumbers === -1) {
@@ -343,7 +379,7 @@ class OutgoingContext extends AsteriskConfigClass
     {
         $trimFromBegin = (int)($rout['trimfrombegin'] ?? 0);
         if ($trimFromBegin > 0) {
-            $extensionVar    = '${EXTEN:' . $rout['trimfrombegin'] . '}';
+            $extensionVar    = '${EXTEN:' . $trimFromBegin . '}';
         } else {
             $extensionVar    = '${EXTEN}';
         }

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace MikoPBX\Common\Library;
 
 /**
- * Identity rules for call queues, IVR menus, conference rooms and routing rules.
+ * Identity rules for call queues, IVR menus, conference rooms and routing rules, and the rules for
+ * the other routing values written verbatim into extensions.conf (route numbers, dial strings,
+ * outbound route patterns).
  *
  * Their uniqid and extension number are written verbatim into queues.conf and
  * extensions.conf (section names, exten lines, Queue() arguments), so a value
@@ -44,6 +46,20 @@ final class DialplanEntityIdentity
      * substitution or another line.
      */
     public const string EXTERNAL_PHONE_DIALSTRING_PATTERN = '^(?:[0-9A-Za-z+*#\/._-]{1,255})?$';
+
+    /**
+     * "Begins with" pattern of an outbound route (OpenAPI `pattern` of `numberbeginswith`): up to 64 digits and
+     * `#+*()[]{}|-`, the regular expression syntax the admin cabinet accepts, or empty. It is pasted into a quoted
+     * REGEX() argument of an ExecIf() line in extensions.conf, so it holds nothing that could end the quoted
+     * string, start a substitution, call an application or start another line.
+     */
+    public const string OUTBOUND_ROUTE_BEGINS_WITH_PATTERN = '^[0-9#+*()\[\]{}|-]{0,64}$';
+
+    /**
+     * Digits an outbound route adds in front of the number (OpenAPI `pattern` of `prepend`): up to 20 digits
+     * and `#*+`, or empty. It is pasted into a Set() argument of extensions.conf.
+     */
+    public const string OUTBOUND_ROUTE_PREPEND_PATTERN = '^[0-9#*+]{0,20}$';
 
     /** Stored routing destinations (extension numbers, system targets such as hangup or voicemail). */
     private const string STORED_DESTINATION_PATTERN = '/^[A-Za-z0-9*#+_.-]{1,64}$/D';
@@ -150,6 +166,35 @@ final class DialplanEntityIdentity
         $dialstring = trim($dialstring);
 
         return self::isValidDialstring($dialstring) ? $dialstring : null;
+    }
+
+    /**
+     * Checks the stored provider and "begins with" pattern of an outbound route before they are written into
+     * Asterisk configs. No value (NULL) was always generated as an empty one; a route without a provider is
+     * not generated at all, so an empty provider is left to that check.
+     */
+    public static function isConfigSafeOutboundRoute(mixed $providerId, mixed $beginsWith): bool
+    {
+        $providerId = $providerId ?? '';
+        $beginsWith = $beginsWith ?? '';
+
+        return is_string($providerId)
+            && ($providerId === '' || preg_match(self::STORED_ID_PATTERN, $providerId) === 1)
+            && is_string($beginsWith)
+            && preg_match('/' . self::OUTBOUND_ROUTE_BEGINS_WITH_PATTERN . '/D', $beginsWith) === 1;
+    }
+
+    /**
+     * Returns the stored prepend of an outbound route with only the characters the dialplan keeps.
+     *
+     * The dialplan passes the prepended number through FILTER(*#+0123456789), so anything else never reached
+     * the provider: the admin cabinet once accepted `w` (a dial pause), and such routes keep working.
+     */
+    public static function configSafePrepend(mixed $prepend): string
+    {
+        return is_string($prepend) || is_int($prepend)
+            ? (string)preg_replace('/[^0-9#*+]/', '', (string)$prepend)
+            : '';
     }
 
     /**
