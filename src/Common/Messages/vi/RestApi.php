@@ -703,6 +703,7 @@ return [
     'rest_param_fw_current_rules' => 'Một đối tượng chứa các quy tắc truy cập cho các dịch vụ (khóa: SIP, WEB, SSH, AMI, CTI, ICMP; giá trị: true/false)',
     'rest_param_fw_rules' => 'Một đối tượng chứa các quy tắc truy cập cho nhiều dịch vụ khác nhau (SIP, WEB, SSH, v.v.)',
     'rest_param_fw_ip' => 'Địa chỉ IP để bỏ chặn',
+    'rest_param_fw_force' => 'Áp dụng thay đổi ngay cả khi nó đóng giao diện web đối với địa chỉ gửi yêu cầu. Nếu không có cờ, yêu cầu như vậy nhận được 409',
     // Banned IPs response schema
     'rest_schema_banned_ip_map' => 'Bản đồ địa chỉ IP và thông tin về việc chặn chúng.',
     'rest_schema_banned_ip_country' => 'Mã quốc gia ISO 3166-1 alpha-2 (ví dụ: US, RU, CN). Chuỗi rỗng nếu quốc gia không được chỉ định.',

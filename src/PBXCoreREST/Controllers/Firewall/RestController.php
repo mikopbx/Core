@@ -191,6 +191,7 @@ class RestController extends BaseRestController
     #[ApiParameterRef('subnet', required: true)]
     #[ApiParameterRef('description')]
     #[ApiParameterRef('rules')]
+    #[ApiParameterRef('force')]
     #[ApiResponse(201, 'rest_response_201_created')]
     #[ApiResponse(400, 'rest_response_400_bad_request', 'PBXApiResult')]
     #[ApiResponse(401, 'rest_response_401_unauthorized', 'PBXApiResult')]
@@ -221,6 +222,7 @@ class RestController extends BaseRestController
     #[ApiParameterRef('subnet', required: true)]
     #[ApiParameterRef('description')]
     #[ApiParameterRef('rules')]
+    #[ApiParameterRef('force')]
     #[ApiResponse(200, 'rest_response_200_updated')]
     #[ApiResponse(400, 'rest_response_400_bad_request', 'PBXApiResult')]
     #[ApiResponse(401, 'rest_response_401_unauthorized', 'PBXApiResult')]
@@ -252,10 +254,12 @@ class RestController extends BaseRestController
     #[ApiParameterRef('subnet')]
     #[ApiParameterRef('description')]
     #[ApiParameterRef('rules')]
+    #[ApiParameterRef('force')]
     #[ApiResponse(200, 'rest_response_200_patched')]
     #[ApiResponse(400, 'rest_response_400_bad_request', 'PBXApiResult')]
     #[ApiResponse(401, 'rest_response_401_unauthorized', 'PBXApiResult')]
     #[ApiResponse(404, 'rest_response_404_not_found', 'PBXApiResult')]
+    #[ApiResponse(409, 'rest_response_409_conflict', 'PBXApiResult')]
     #[ApiResponse(422, 'rest_response_422_validation', 'PBXApiResult')]
     #[ApiResponse(500, 'rest_response_500_error', 'PBXApiResult')]
     public function patch(string $id): void
@@ -274,9 +278,11 @@ class RestController extends BaseRestController
         operationId: 'deleteFirewallRule'
     )]
     #[ApiParameterRef('id', dataStructure: CommonDataStructure::class, pattern: '^[0-9]+$', example: '1')]
+    #[ApiParameterRef('force')]
     #[ApiResponse(204, 'rest_response_204_deleted')]
     #[ApiResponse(401, 'rest_response_401_unauthorized', 'PBXApiResult')]
     #[ApiResponse(404, 'rest_response_404_not_found', 'PBXApiResult')]
+    #[ApiResponse(409, 'rest_response_409_conflict', 'PBXApiResult')]
     #[ApiResponse(500, 'rest_response_500_error', 'PBXApiResult')]
     public function delete(string $id): void
     {
@@ -476,8 +482,10 @@ class RestController extends BaseRestController
         description: 'rest_fw_EnableDesc',
         operationId: 'enableFirewall'
     )]
+    #[ApiParameterRef('force')]
     #[ApiResponse(200, 'rest_response_200_enabled')]
     #[ApiResponse(401, 'rest_response_401_unauthorized', 'PBXApiResult')]
+    #[ApiResponse(409, 'rest_response_409_conflict', 'PBXApiResult')]
     #[ApiResponse(500, 'rest_response_500_error', 'PBXApiResult')]
     public function enable(): void
     {

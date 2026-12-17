@@ -13,6 +13,7 @@ Tests the /pbxcore/api/v3/firewall endpoint for:
 """
 
 import pytest
+import requests
 from conftest import assert_api_success, assert_record_exists, assert_record_deleted
 
 
@@ -90,13 +91,19 @@ def keep_stand_reachable(api_client):
     yield
 
     try:
-        current_ids = [str(rule['id']) for rule in _list_rules(api_client)]
+        current = _list_rules(api_client)
     except Exception as e:
         # Runs after test_99_system_delete_all, which tolerates a stand that has not come back.
         print(f"⚠ Firewall cleanup skipped, cannot list rules: {str(e)[:80]}")
         return
+    current_ids = [str(rule['id']) for rule in current]
+    # #1273: test_99_system_delete_all stores the defaults again under new ids
+    # (IptablesConf::restoreDefaultCatchAll); keep only those, not catch-alls created by tests
+    restored = {('0.0.0.0/0', 'Internet'), ('::/0', 'Internet IPv6')}
+    defaults = {str(rule['id']) for rule in current
+                if (rule.get('permit'), rule.get('description')) in restored and str(rule['id']) != catch_all_id}
     leftovers = [rule_id for rule_id in current_ids
-                 if rule_id not in initial_ids and rule_id != catch_all_id]
+                 if rule_id not in initial_ids and rule_id != catch_all_id and rule_id not in defaults]
     failed = False
     for rule_id in leftovers:
         try:
@@ -109,7 +116,15 @@ def keep_stand_reachable(api_client):
         print(f"⚠ Keeping 0.0.0.0/0 rule {catch_all_id}: other test rules remain")
     elif catch_all_id in current_ids:
         # A later test (e.g. test_99_system_delete_all) may have removed it already.
-        api_client.delete(f'firewall/{catch_all_id}')
+        try:
+            api_client.delete(f'firewall/{catch_all_id}')
+        except requests.HTTPError as e:
+            if e.response is None or e.response.status_code != 409 \
+                    or (e.response.json().get('data') or {}).get('lockout'):
+                # Not the last-rule refusal (e.g. the lockout guard): fail loudly, fix by hand
+                raise
+            # #1273: the last rule cannot be deleted (409); 0.0.0.0/0 is the shipped default anyway
+            print(f"⚠ Keeping 0.0.0.0/0 rule {catch_all_id}: it is the last rule")
 
 
 class TestFirewall:
@@ -814,6 +829,71 @@ class TestFirewallIPv6:
         print(f"✓ Deleted {deleted_count} IPv6 rules, {failed_count} failed")
         self.created_ids.clear()
 
+
+
+class TestFirewallLockoutGuard:
+    """#1273: a change that leaves the requesting client without WEB access gets 409;
+    it is applied only with force=true. The firewall is disabled for the whole test,
+    so even a broken guard or a forced change cannot cut the stand off. firewall:enable
+    is not exercised here: a broken enable guard would apply the excluding rule set
+    to the stand; LockoutGuardTest covers the decision."""
+
+    @pytest.mark.usefixtures('restore_protection_state')
+    def test_01_refuses_change_that_locks_client_out(self, api_client, is_docker):
+        from urllib.parse import urlparse
+        from config import get_config
+
+        if is_docker:
+            pytest.skip("Docker: iptables does not filter WEB, the guard is off")
+        host = urlparse(get_config().api_url).hostname or ''
+        if host in ('localhost', '127.0.0.1', '::1'):
+            pytest.skip("Loopback client is always allowed, the guard is off")
+
+        assert_api_success(api_client.post('firewall:disable', {}), "Failed to disable the firewall")
+
+        web_rules = [rule for rule in _list_rules(api_client)
+                     if (rule.get('rules', {}).get('WEB') or {}).get('action') is True]
+        assert web_rules, "No stored rule allows WEB; keep_stand_reachable should have created 0.0.0.0/0"
+
+        touched = []  # registered before each request: a lost response may still have committed
+        refused = None
+        try:
+            # Taking WEB away from every rule must exclude the runner at some step
+            for rule in web_rules:
+                rule_id = str(rule['id'])
+                touched.append(rule_id)
+                try:
+                    api_client.patch(f'firewall/{rule_id}', {'currentRules': {'WEB': False}})
+                except requests.HTTPError as e:
+                    assert e.response.status_code == 409, f"Expected 409, got {e.response.status_code}"
+                    body = e.response.json()
+                    assert body.get('data', {}).get('lockout') is True, f"No lockout flag: {body}"
+                    refused = rule_id
+                    break
+            assert refused, "No change was refused although no rule allows WEB any more"
+            print(f"✓ PATCH firewall/{refused} refused with 409 (lockout)")
+
+            # The refused change was rolled back: the rule still allows WEB
+            rule = api_client.get(f'firewall/{refused}')['data']
+            assert rule['currentRules']['WEB'] is True, f"Refused change was stored: {rule['currentRules']}"
+
+            response = api_client.patch(f'firewall/{refused}', {'currentRules': {'WEB': False}, 'force': True})
+            assert_api_success(response, "Forced change was not applied")
+            rule = api_client.get(f'firewall/{refused}')['data']
+            assert rule['currentRules']['WEB'] is False, f"Forced change was not stored: {rule['currentRules']}"
+            print(f"✓ PATCH firewall/{refused} with force applied")
+        finally:
+            # Restore every touched rule, each one independently, then verify
+            failed = []
+            for rule_id in reversed(touched):
+                try:
+                    api_client.patch(f'firewall/{rule_id}', {'currentRules': {'WEB': True}, 'force': True})
+                    if api_client.get(f'firewall/{rule_id}')['data']['currentRules']['WEB'] is not True:
+                        failed.append(rule_id)
+                except Exception as e:
+                    failed.append(rule_id)
+                    print(f"⚠ Could not restore WEB on firewall/{rule_id}: {str(e)[:80]}")
+            assert not failed, f"WEB not restored on rules {failed}: fix them on the PBX by hand"
 
 if __name__ == '__main__':
     pytest.main([__file__, '-v', '-s'])

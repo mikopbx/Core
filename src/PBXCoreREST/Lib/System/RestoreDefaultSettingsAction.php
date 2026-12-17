@@ -42,6 +42,7 @@ use MikoPBX\Common\Models\Sip;
 use MikoPBX\Common\Models\SoundFiles;
 use MikoPBX\Common\Models\UserPasskeys;
 use MikoPBX\Common\Models\Users;
+use MikoPBX\Common\Providers\PBXConfModulesProvider;
 use MikoPBX\Core\Asterisk\CdrDb;
 use MikoPBX\Core\Asterisk\Configs\Generators\CodecSync;
 use MikoPBX\Core\Asterisk\Configs\MusicOnHoldConf;
@@ -53,6 +54,7 @@ use MikoPBX\Core\System\Util;
 use MikoPBX\Core\System\System;
 use MikoPBX\Core\System\Configs\MonitConf;
 use MikoPBX\Core\System\Configs\CronConf;
+use MikoPBX\Core\System\Configs\IptablesConf;
 use MikoPBX\Core\System\Configs\SyslogConf;
 use MikoPBX\PBXCoreREST\Lib\PBXApiResult;
 use MikoPBX\PBXCoreREST\Services\TokenValidationService;
@@ -255,6 +257,11 @@ class RestoreDefaultSettingsAction extends Injectable
 
         // Reset codecs to the canonical default set (single source of truth in CodecSync)
         CodecSync::applyDefaultCodecSet();
+
+        // #1273: store "all networks" again, otherwise the first new rule closes the station.
+        // After module removal and settings reset, so only core categories and default ports are stored.
+        PBXConfModulesProvider::recreateModulesProvider();
+        IptablesConf::restoreDefaultCatchAll();
 
         // Delete CallRecords from database
         $cdr = CdrDb::getPathToDB();

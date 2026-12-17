@@ -634,6 +634,66 @@ class IptablesConf extends Injectable
     }
 
     /**
+     * Stores the default "all networks" rules when no network filter exists
+     *
+     * An empty table means "allow everything" (applyConfig adds no final DROP), so the first
+     * stored rule used to close the station for every other network (#1273). The shipped
+     * database holds 0.0.0.0/0 with every default category allowed; this restores it after a
+     * factory reset or on upgrade, together with ::/0, because the final DROP is added to
+     * ip6tables as well, also when IPv6 is enabled later. All or nothing; a failure is logged
+     * and does not stop the caller.
+     *
+     * @return int Number of created filters, 0 when filters exist, -1 on failure
+     */
+    public static function restoreDefaultCatchAll(): int
+    {
+        $networks = ['0.0.0.0/0' => 'Internet', '::/0' => 'Internet IPv6'];
+        $created = 0;
+        $store = static function () use ($networks, &$created): void {
+            // Checked inside the transaction: a filter saved concurrently must win over the defaults
+            if (NetworkFilters::count() > 0) {
+                return;
+            }
+            $priority = 1;
+            foreach ($networks as $network => $description) {
+                $filter = new NetworkFilters();
+                $filter->permit = $network;
+                $filter->deny = $network;
+                $filter->description = $description;
+                $filter->local_network = '0';
+                $filter->newer_block_ip = '0';
+                $filter->priority = (string)$priority++;
+                if (!$filter->save() || !FirewallRules::createForNetworkFilter((string)$filter->id)) {
+                    throw new \RuntimeException("Failed to store default firewall rule $network");
+                }
+                $created++;
+            }
+        };
+
+        try {
+            if (self::isMutexAvailable()) {
+                // Shared db-write mutex, transaction and model events deferred to the commit
+                BaseActionHelper::executeInTransaction($store);
+            } else {
+                // Early boot / release upgrade: Redis is not ready, workers do not run yet
+                $db = Di::getDefault()->get('db');
+                $db->begin();
+                try {
+                    $store();
+                    $db->commit();
+                } catch (\Throwable $e) {
+                    $db->rollback();
+                    throw $e;
+                }
+            }
+        } catch (\Throwable $e) {
+            SystemMessages::sysLogMsg(__METHOD__, $e->getMessage(), LOG_ERR);
+            return -1;
+        }
+        return $created;
+    }
+
+    /**
      * Probe MutexProvider / Redis availability.
      *
      * Used by updateFirewallRules() to decide between the mutex-guarded path

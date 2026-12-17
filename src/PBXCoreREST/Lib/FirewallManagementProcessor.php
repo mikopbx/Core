@@ -108,9 +108,17 @@ class FirewallManagementProcessor extends Injectable
             return $res;
         }
 
-        // Forward authenticated client IP only to GET_LIST — used by the index page to render
-        // the "Allow my current IP" helper. Other actions don't need it and shouldn't see it.
-        if ($action === FirewallAction::GET_LIST) {
+        // Forward the authenticated client IP: GET_LIST renders the "Allow my current IP" helper,
+        // rule changes and enable refuse to cut that client off the web interface (#1273).
+        $actionsWithClientIp = [
+            FirewallAction::GET_LIST,
+            FirewallAction::CREATE,
+            FirewallAction::UPDATE,
+            FirewallAction::PATCH,
+            FirewallAction::DELETE,
+            FirewallAction::ENABLE_FIREWALL,
+        ];
+        if (in_array($action, $actionsWithClientIp, true)) {
             $data['clientIp'] = $request['sessionContext']['remote_addr'] ?? '';
         }
         
@@ -124,10 +132,10 @@ class FirewallManagementProcessor extends Injectable
             FirewallAction::CREATE => SaveRecordAction::main($data),
             FirewallAction::UPDATE => SaveRecordAction::main($data),
             FirewallAction::PATCH => SaveRecordAction::main($data),
-            FirewallAction::DELETE => DeleteRecordAction::main($data['id'] ?? ''),
+            FirewallAction::DELETE => DeleteRecordAction::main($data['id'] ?? '', $data),
 
             // Firewall-specific operations
-            FirewallAction::ENABLE_FIREWALL => EnableFirewallAction::main(),
+            FirewallAction::ENABLE_FIREWALL => EnableFirewallAction::main($data),
             FirewallAction::DISABLE_FIREWALL => DisableFirewallAction::main(),
             FirewallAction::GET_BANNED_IPS => GetBannedIpsAction::main(),
             FirewallAction::UNBAN_IP => UnbanIpAction::main($data['ip'] ?? ''),

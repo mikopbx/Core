@@ -16,7 +16,7 @@
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
-/* global PbxApiClient, $ */ 
+/* global PbxApiClient, $, globalTranslate */
 
 /**
  * FirewallAPI - REST API v3 client for firewall management
@@ -82,7 +82,10 @@ FirewallAPI.unbanIp = function(ip, callback) {
  * });
  */
 FirewallAPI.enable = function(callback) {
-    return this.callCustomMethod('enable', {}, callback, 'POST');
+    FirewallAPI.withLockoutConfirm(
+        (force, cb) => this.callCustomMethod('enable', force ? {force: true} : {}, cb, 'POST'),
+        callback
+    );
 };
 
 /**
@@ -114,4 +117,61 @@ FirewallAPI.disable = function(callback) {
  */
 FirewallAPI.changePriority = function(priorityData, callback) {
     return this.callCustomMethod('changePriority', { priorities: priorityData }, callback, 'POST');
+};
+
+/**
+ * Sends a change and, when the server refuses it because it would cut this browser off the
+ * web interface (HTTP 409 with data.lockout, #1273), asks the administrator and repeats it
+ * with force. A declined dialog passes the refusal on to the caller.
+ *
+ * @param {function(boolean, function)} send - Sends the request; the flag asks for force
+ * @param {function} callback - Caller callback
+ */
+FirewallAPI.withLockoutConfirm = function(send, callback) {
+    send(false, (response, ...rest) => {
+        if (response?.data?.lockout !== true) {
+            callback(response, ...rest);
+            return;
+        }
+        const $modal = $('<div class="ui small modal"><div class="header"></div><div class="content"><p></p><p></p></div>'
+            + '<div class="actions"><div class="ui deny button"></div><div class="ui red approve button"></div></div></div>');
+        $modal.find('.header').text(globalTranslate.fw_LockoutConfirmTitle);
+        $modal.find('.content p').eq(0).text(response.messages?.error?.[0] || '');
+        $modal.find('.content p').eq(1).text(globalTranslate.fw_LockoutConfirmText);
+        $modal.find('.deny').text(globalTranslate.bt_Cancel);
+        $modal.find('.approve').text(globalTranslate.fw_LockoutConfirmApply);
+        let approved = false;
+        $modal.modal({
+            closable: false,
+            onApprove: () => {
+                approved = true;
+                send(true, callback);
+            },
+            onHidden: () => {
+                $modal.remove();
+                if (!approved) {
+                    callback(response, ...rest);
+                }
+            },
+        }).modal('show');
+    });
+};
+
+// Rule changes may be refused by the lockout guard: confirm and repeat with force
+const firewallBaseSaveRecord = FirewallAPI.saveRecord.bind(FirewallAPI);
+const firewallBaseDeleteRecord = FirewallAPI.deleteRecord.bind(FirewallAPI);
+
+FirewallAPI.saveRecord = function(data, callback) {
+    FirewallAPI.withLockoutConfirm(
+        (force, cb) => firewallBaseSaveRecord(force ? {...data, force: true} : data, cb),
+        callback
+    );
+};
+
+FirewallAPI.deleteRecord = function(recordId, callback) {
+    FirewallAPI.withLockoutConfirm(
+        // DELETE has no body here: the flag travels in the query string
+        (force, cb) => firewallBaseDeleteRecord(force ? `${recordId}?force=true` : recordId, cb),
+        callback
+    );
 };

@@ -1390,6 +1390,7 @@ return [
     'rest_param_fw_current_rules' => 'Object with service access rules (keys: SIP, WEB, SSH, AMI, CTI, ICMP; values: true/false)',
     'rest_param_fw_rules' => 'Object with access rules for various services (SIP, WEB, SSH, etc.)',
     'rest_param_fw_ip' => 'IP address to unban',
+    'rest_param_fw_force' => 'Apply the change even if it closes the web interface for the address the request came from. Without the flag such a request gets 409',
     'rest_schema_banned_ip_map' => 'Map of IP addresses and their ban information',
     'rest_schema_banned_ip_country' => 'ISO 3166-1 alpha-2 country code (e.g., US, RU, CN). Empty string if country is not determined.',
     'rest_schema_banned_ip_country_name' => 'Full country name in English. Empty string if country is not determined.',

@@ -670,6 +670,7 @@ return [
     'rest_param_fw_current_rules' => 'Ein Objekt mit Zugriffsregeln für Dienste (Schlüssel: SIP, WEB, SSH, AMI, CTI, ICMP; Werte: true/false)',
     'rest_param_fw_rules' => 'Ein Objekt mit Zugriffsregeln für verschiedene Dienste (SIP, WEB, SSH usw.).',
     'rest_param_fw_ip' => 'IP-Adresse zum Entsperren',
+    'rest_param_fw_force' => 'Änderung auch dann anwenden, wenn sie die Weboberfläche für die Adresse sperrt, von der die Anfrage kam. Ohne das Flag erhält eine solche Anfrage 409',
     // Banned IPs response schema
     'rest_schema_banned_ip_map' => 'Übersicht der IP-Adressen und Informationen zu deren Blockierung',
     'rest_schema_banned_ip_country' => 'ISO 3166-1 Alpha-2-Ländercode (z. B. US, RU, CN). Leere Zeichenkette, falls kein Land angegeben ist.',

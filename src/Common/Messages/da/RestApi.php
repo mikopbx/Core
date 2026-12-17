@@ -1730,6 +1730,7 @@ return [
     'rest_sip_ForceCheckDesc' => 'Tving kontrol af SIP-enheds registreringsstatus',
     'rest_stg_MkfsDesc' => 'Formatér enheden og opret et filsystem (ADVARSEL: alle data vil blive slettet)',
     'rest_param_fw_ip' => 'IP-adresse, der skal blokeres',
+    'rest_param_fw_force' => 'Anvend ændringen, selv hvis den lukker webgrænsefladen for den adresse, som anmodningen kom fra. Uden flaget får en sådan anmodning 409',
     // System Advice specific parameters
     'rest_param_advice_category' => 'Meddelelseskategori (Sikkerhed, Konfiguration, Ydeevne)',
     'rest_auth_RefreshDesc' => 'Hent et nyt JWT-adgangstoken ved hjælp af opdateringstokenet fra httpOnly-cookien',

@@ -2306,6 +2306,7 @@ return [
     'rest_param_fw_current_rules' => 'Un objeto con reglas de acceso para servicios (claves: SIP, WEB, SSH, AMI, CTI, ICMP; valores: verdadero/falso)',
     'rest_param_fw_rules' => 'Un objeto con reglas de acceso para varios servicios (SIP, WEB, SSH, etc.)',
     'rest_param_fw_ip' => 'Dirección IP para desbloquear',
+    'rest_param_fw_force' => 'Aplicar el cambio aunque cierre la interfaz web para la dirección desde la que llegó la solicitud. Sin el indicador, dicha solicitud recibe 409',
     'rest_schema_ms_oauth2_client_secret' => 'Secreto de cliente OAuth2',
     'rest_schema_ms_oauth2_refresh_token' => 'Token de actualización de OAuth2',
     'rest_param_oauth_state' => 'Token de estado para protección contra ataques CSRF',

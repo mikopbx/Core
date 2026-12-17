@@ -154,6 +154,7 @@ return [
     'rest_param_gs_pbxrecordcalls' => 'Režim nahrávání hovorů (všechny, interní, externí, žádný)',
     'rest_param_gs_codecs' => 'Pole konfigurací kodeků s prioritou a stavem',
     'rest_param_fw_ip' => 'IP adresa k odblokování',
+    'rest_param_fw_force' => 'Použít změnu, i když zavře webové rozhraní pro adresu, ze které požadavek přišel. Bez příznaku takový požadavek dostane 409',
     'rest_schema_banned_ip_country_name' => 'Celý název země v angličtině. Pokud země není definována, použijte prázdný řetězec.',
     'rest_schema_banned_ip_timeunban' => 'Časové razítko UNIXu v okamžiku, kdy bude IP adresa odblokována',
     'rest_schema_ts_tz_identifier' => 'Identifikátor časového pásma ve formátu IANA',
