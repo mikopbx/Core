@@ -187,6 +187,21 @@ class ApiKeyPermissionChecker
             "granted={$grantedAction->value}, requested={$requestedAction->value}"
         );
 
+        // STEP 9: Credential-returning custom methods (GHSA-xf6q-cf9m-2mcc)
+        // WHY: GET maps to READ above; a method that returns a stored credential also
+        // needs `write` on the resource owning that credential, whatever the HTTP verb.
+        $secretOwner = SecretAccessPolicy::sensitiveMethodOwner($normalizedPath);
+        if ($allowed && $secretOwner !== null) {
+            $allowed = $this->checkPermission($apiKey, $secretOwner, 'POST');
+            $this->logDebug(
+                $apiKey,
+                $requestPath,
+                $httpMethod,
+                $allowed,
+                "sensitive method, requires write on {$secretOwner}"
+            );
+        }
+
         return $allowed;
     }
 

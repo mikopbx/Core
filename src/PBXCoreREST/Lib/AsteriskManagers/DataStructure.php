@@ -364,7 +364,8 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
 
         return [
             'type' => 'object',
-            'required' => ['id', 'username', 'secret'],
+            // secret is omitted for API keys without write access (GHSA-xf6q-cf9m-2mcc)
+            'required' => ['id', 'username'],
             'properties' => $properties
         ];
     }
@@ -413,6 +414,7 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             ],
             'secret' => [
                 'type' => 'string',
+                'format' => 'password',
                 'description' => 'rest_schema_am_secret',
                 'maxLength' => 255,
                 'sanitize' => 'string',

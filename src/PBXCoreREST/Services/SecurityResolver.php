@@ -81,9 +81,9 @@ class SecurityResolver
             'testConnection' => ActionType::ADMIN,
             'diagnose' => ActionType::ADMIN,
 
-            // Sensitive operations (reading confidential data)
+            // Sensitive operations (reading confidential data). Documentation heuristics only:
+            // API-key authorization enforces SecretAccessPolicy::SENSITIVE_METHODS (merged below).
             'getPassword' => ActionType::SENSITIVE,
-            'getSecret' => ActionType::SENSITIVE,
             'getKey' => ActionType::SENSITIVE,
             'getToken' => ActionType::SENSITIVE,
             'getLogs' => ActionType::SENSITIVE,
@@ -114,6 +114,12 @@ class SecurityResolver
             'fetch' => ActionType::READ,
             'load' => ActionType::READ,
         ];
+
+        // Enforced credential methods go first so the prefix scan cannot shadow them
+        $this->methodNameOverrides = array_fill_keys(
+            array_keys(SecretAccessPolicy::SENSITIVE_METHODS),
+            ActionType::SENSITIVE
+        ) + $this->methodNameOverrides;
     }
 
     /**

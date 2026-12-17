@@ -16,6 +16,7 @@ use MikoPBX\PBXCoreREST\Lib\Modules\ModuleInstallationBase;
 use MikoPBX\PBXCoreREST\Lib\PBXApiResult;
 use MikoPBX\PBXCoreREST\Lib\PbxExtensionsProcessor;
 use MikoPBX\PBXCoreREST\Lib\PerformanceMetrics;
+use MikoPBX\PBXCoreREST\Services\SecretAccessPolicy;
 use RuntimeException;
 use Throwable;
 
@@ -554,6 +555,9 @@ class WorkerApiCommands extends WorkerRedisBase
             ];
 
             $responseKey = WorkerApiCommands::REDIS_API_RESPONSE_PREFIX . ($request['request_id'] ?? $jobId);
+
+            // GHSA-xf6q-cf9m-2mcc: single sink for every delivery path (inline, file, large Redis)
+            $result = SecretAccessPolicy::redact($request, $result);
 
             // Clean UTF-8 data before encoding to prevent JSON encoding errors
             $result = $this->cleanUtf8Data($result);

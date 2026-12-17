@@ -22,7 +22,7 @@ When full_permissions=true, all endpoints are accessible (allowed_paths ignored)
 
 import pytest
 import time
-from conftest import assert_api_success, MikoPBXClient
+from conftest import assert_api_success, generate_unique_extension, MikoPBXClient
 
 
 class TestApiKeyPermissions:
@@ -555,6 +555,170 @@ class TestApiKeyPermissions:
         print("\n=== Summary ===")
         print("Read-only key: Limited to specific endpoints with read permission")
         print("Full key: Unrestricted access to all endpoints")
+
+
+class TestApiKeySecretAccess:
+    """
+    GHSA-xf6q-cf9m-2mcc: a restricted API key reads a stored credential only with
+    `write` on the resource that owns it. `read`, or `write` on a resource that only
+    serves the credential (/sip, /providers), must not reveal it.
+    """
+
+    SECRET = 'XfqSecret12345'
+
+    @pytest.fixture(scope='class')
+    def records(self, api_client, request):
+        """Temporary employee, AMI user, ARI user and inbound SIP provider (cleartext secret)."""
+        created = {}
+        suffix = generate_unique_extension(prefix='7', width=6)
+
+        def create(name, path, payload):
+            resp = api_client.post(path, payload)
+            assert_api_success(resp, f'Failed to create {name}')
+            record_id = resp['data']['id']
+
+            def cleanup():
+                try:
+                    api_client.delete(f'{path}/{record_id}')
+                except Exception:
+                    pass
+
+            # registered at once: a later failed create must not leave this record behind
+            request.addfinalizer(cleanup)
+            return resp['data']
+
+        employee = create('employee', 'employees', {
+            'number': generate_unique_extension(prefix='8', width=5),
+            'user_username': f'Secret Test {suffix}',
+            'sip_secret': self.SECRET,
+        })
+        created['employee'] = (employee['id'], employee['number'])
+        created['ami'] = create('AMI user', 'asterisk-managers', {
+            'username': f'xfq_ami_{suffix}',
+            'secret': self.SECRET,
+            'description': 'GHSA-xf6q test',
+        })['id']
+        created['ari'] = create('ARI user', 'asterisk-rest-users', {
+            'username': f'xfq_ari_{suffix}',
+            'password': self.SECRET,
+            'description': 'GHSA-xf6q test',
+        })['id']
+        created['provider'] = create('SIP provider', 'sip-providers', {
+            'description': f'GHSA-xf6q test {suffix}',
+            'host': '192.0.2.77',
+            'username': f'xfq_{suffix}',
+            'secret': self.SECRET,
+            'registration_type': 'inbound',
+        })['id']
+
+        return created
+
+    @pytest.fixture(scope='class')
+    def make_client(self, api_client):
+        """Factory: API-key client restricted to the given allowed_paths."""
+        key_ids = []
+
+        def factory(allowed_paths):
+            gen = api_client.post('api-keys:generateKey', {})
+            assert_api_success(gen, 'Failed to generate API key')
+            key = gen['data'].get('key') or gen['data'].get('api_key')
+            resp = api_client.post('api-keys', {
+                'key': key,
+                'description': 'GHSA-xf6q test key',
+                'full_permissions': False,
+                'allowed_paths': allowed_paths,
+            })
+            assert_api_success(resp, 'Failed to create API key')
+            key_ids.append(resp['data']['id'])
+            return MikoPBXClient(base_url=api_client.base_url, auth_token=key)
+
+        yield factory
+
+        for key_id in key_ids:
+            try:
+                api_client.delete(f'api-keys/{key_id}')
+            except Exception:
+                pass
+
+    @staticmethod
+    def _get(client, path):
+        """GET returning (status, data dict)."""
+        response = client.get_raw(path)
+        try:
+            body = response.json()
+        except ValueError:
+            body = {}
+        data = body.get('data') if isinstance(body, dict) else None
+        return response.status_code, data if isinstance(data, dict) else {}
+
+    def _record_paths(self, records):
+        return [
+            (f"employees/{records['employee'][0]}", 'sip_secret'),
+            (f"asterisk-managers/{records['ami']}", 'secret'),
+            (f"asterisk-rest-users/{records['ari']}", 'password'),
+            (f"sip-providers/{records['provider']}", 'secret'),
+            (f"providers/{records['provider']}", 'secret'),
+            (f"sip-providers/{records['provider']}:copy", 'secret'),
+        ]
+
+    def test_01_read_key_gets_records_without_secrets(self, records, make_client):
+        client = make_client({
+            '/api/v3/employees': 'read',
+            '/api/v3/asterisk-managers': 'read',
+            '/api/v3/asterisk-rest-users': 'read',
+            '/api/v3/sip-providers': 'read',
+            '/api/v3/providers': 'read',
+            '/api/v3/sip': 'read',
+        })
+        for path, field in self._record_paths(records):
+            status, data = self._get(client, path)
+            assert status == 200, f'GET {path}: expected 200, got {status}'
+            assert field not in data, f'GET {path} leaked {field} to a read-only key'
+            assert self.SECRET not in str(data), f'GET {path} leaked the secret value'
+
+        # A permission denial of an API key is answered 401 by AuthenticationMiddleware
+        status, _ = self._get(client, f"sip/{records['employee'][1]}:getSecret")
+        assert status in (401, 403), f'sip:getSecret with read key must be denied, got {status}'
+
+    def test_02_write_on_serving_resource_reveals_nothing(self, records, make_client):
+        client = make_client({'/api/v3/sip': 'write', '/api/v3/providers': 'write'})
+
+        status, _ = self._get(client, f"sip/{records['employee'][1]}:getSecret")
+        assert status in (401, 403), f'write on /sip alone must not open getSecret, got {status}'
+
+        status, data = self._get(client, f"providers/{records['provider']}")
+        assert status == 200, f'GET providers/{{id}} expected 200, got {status}'
+        assert 'secret' not in data, 'write on /providers alone must not reveal provider secrets'
+
+    def test_03_write_on_owner_reveals_secrets(self, records, make_client):
+        client = make_client({
+            '/api/v3/employees': 'write',
+            '/api/v3/asterisk-managers': 'write',
+            '/api/v3/asterisk-rest-users': 'write',
+            '/api/v3/sip-providers': 'write',
+            '/api/v3/providers': 'read',
+            '/api/v3/sip': 'read',
+        })
+        for path, field in self._record_paths(records):
+            status, data = self._get(client, path)
+            assert status == 200, f'GET {path}: expected 200, got {status}'
+            assert data.get(field) == self.SECRET, f'GET {path}: owner write key must see {field}'
+
+        status, data = self._get(client, f"sip/{records['employee'][1]}:getSecret")
+        assert status == 200, f'sip:getSecret with write on /employees: expected 200, got {status}'
+        assert data.get('secret') == self.SECRET
+
+    def test_04_jwt_session_still_sees_secrets(self, records, api_client):
+        status, data = self._get(api_client, f"employees/{records['employee'][0]}")
+        assert status == 200
+        assert data.get('sip_secret') == self.SECRET, 'Admin UI (JWT) must keep reading secrets'
+
+    def test_05_read_key_keeps_prefix_lookalike_methods(self, make_client):
+        client = make_client({'/api/v3/syslog': 'read'})
+        response = client.get_raw('syslog:getLogsList')
+        assert response.status_code == 200, (
+            f'syslog:getLogsList must stay readable with a read key, got {response.status_code}'
+        )
 
 
 class TestJwtVsApiKeyPermissions:

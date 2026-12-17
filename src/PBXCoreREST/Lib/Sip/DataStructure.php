@@ -303,6 +303,7 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             // Secret field
             'secret' => [
                 'type' => 'string',
+                'format' => 'password',
                 'description' => 'rest_schema_sip_secret_value',
                 'readOnly' => true,
                 'example' => 'a1b2c3d4e5f6'
@@ -568,6 +569,7 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
                         ],
                         'secret' => [
                             'type' => 'string',
+                            'format' => 'password',
                             'description' => 'rest_schema_sip_secret_value',
                             'example' => 'a1b2c3d4e5f6'
                         ],

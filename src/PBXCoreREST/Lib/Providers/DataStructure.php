@@ -502,6 +502,7 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             ],
             'secret' => [
                 'type' => 'string',
+                'format' => 'password',
                 // Written into a line-based Asterisk config file
                 'x-single-line' => true,
                 'description' => 'rest_schema_provider_secret',

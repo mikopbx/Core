@@ -28,6 +28,7 @@ use MikoPBX\Common\Providers\RedisClientProvider;
 use MikoPBX\Core\System\SystemMessages;
 use MikoPBX\PBXCoreREST\Http\ForwardedHeaderFilter;
 use MikoPBX\PBXCoreREST\Lib\PbxExtensionsProcessor;
+use MikoPBX\PBXCoreREST\Services\SecretAccessPolicy;
 use MikoPBX\PBXCoreREST\Workers\WorkerApiCommands;
 use Phalcon\Filter\Filter;
 use Phalcon\Mvc\Controller;
@@ -402,6 +403,17 @@ class BaseController extends Controller
                 if (isset($jwtPayload['language']) && is_string($jwtPayload['language'])) {
                     $sessionContext['language'] = $jwtPayload['language'];
                 }
+            }
+
+            // GHSA-xf6q-cf9m-2mcc: the worker strips credentials a restricted API key may not read
+            $tokenInfo = $this->request->getTokenInfo();
+            if (
+                !$jwtPayload
+                && $tokenInfo !== null
+                && SecretAccessPolicy::filtersProcessor($processor)
+                && SecretAccessPolicy::isRestrictedKey($tokenInfo)
+            ) {
+                $sessionContext[SecretAccessPolicy::CONTEXT_KEY] = SecretAccessPolicy::grantedOwners($tokenInfo);
             }
 
             $requestMessage['sessionContext'] = $sessionContext;
