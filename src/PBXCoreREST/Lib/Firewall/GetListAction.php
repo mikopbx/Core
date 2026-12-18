@@ -252,7 +252,7 @@ class GetListAction
                 'total' => $total,
                 'firewallEnabled' => PbxSettings::getValueByKey(PbxSettings::PBX_FIREWALL_ENABLED),
                 'fail2banEnabled' => PbxSettings::getValueByKey(PbxSettings::PBX_FAIL2BAN_ENABLED),
-                'isDocker' => System::isDocker(),
+                'isDocker' => System::isDocker() && !System::canManageFirewall(), // #1110
                 'dockerSupportedServices' => ['WEB', 'AMI', 'SIP & RTP', 'IAX'],
                 'clientIp' => $clientIp,
                 'clientIpRuleId' => $clientIpRuleId,

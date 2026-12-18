@@ -76,7 +76,7 @@ class GetDefaultAction
                 'local_network' => false,
                 'currentRules' => $currentRules,  // Simple boolean map
                 'availableRules' => $defaultRules,  // Full template with metadata
-                'isDocker' => System::isDocker(),
+                'isDocker' => System::isDocker() && !System::canManageFirewall(), // #1110
                 'dockerSupportedServices' => ['WEB', 'AMI', 'SIP & RTP', 'IAX']
             ];
             

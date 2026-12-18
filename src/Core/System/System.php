@@ -51,6 +51,16 @@ class System extends Injectable
     private const string LXC_MARKER_FILE = '/etc/.pbx_lxc';
 
     /**
+     * Container env var that opts a Docker container into managing its own iptables (#1110)
+     */
+    public const string DOCKER_FIREWALL_ENV = 'MIKOPBX_CONTAINER_FIREWALL';
+
+    /**
+     * Marker written by root at boot when the Docker firewall opt-in is effective
+     */
+    private const string DOCKER_FIREWALL_MARKER_FILE = '/etc/.pbx_docker_firewall';
+
+    /**
      * Returns the directory where logs are stored.
      * @deprecated use Directories::getDir(Directories::CORE_LOGS_DIR);
      *
@@ -318,7 +328,8 @@ class System extends Injectable
     /**
      * Check if the system can manage firewall (iptables)
      *
-     * Docker: false - Host manages iptables for port forwarding
+     * Docker: false - Host manages iptables for port forwarding, unless the container
+     *         opted in with MIKOPBX_CONTAINER_FIREWALL=1 (see refreshDockerFirewallMarker())
      * LXC: depends on CAP_NET_ADMIN capability
      * Bare-metal: true - Full firewall control
      *
@@ -327,7 +338,8 @@ class System extends Injectable
     public static function canManageFirewall(): bool
     {
         if (self::isDocker()) {
-            return false;
+            // Decided as root at boot: php-fpm workers see neither the env nor a working iptables
+            return file_exists(self::DOCKER_FIREWALL_MARKER_FILE);
         }
 
         if (self::isLxc()) {
@@ -507,6 +519,54 @@ class System extends Injectable
             unlink(self::LXC_MARKER_FILE);
         }
     }
+
+    /**
+     * Write or remove the Docker firewall marker that {@see canManageFirewall()} reads (#1110).
+     *
+     * Called by ContainerEntrypoint as root on every container boot, before php-fpm starts.
+     * The decision is made here because php-fpm workers (www, clear_env) cannot see the
+     * container env or run iptables.
+     */
+    public static function refreshDockerFirewallMarker(): void
+    {
+        // docker0 visible = host netns even if eth0 is a veth (Docker inside LXC with --network=host)
+        $networkMode = is_dir('/sys/class/net/docker0') ? 'host' : self::getDockerNetworkMode();
+        $allowed = self::isDocker() && self::isDockerFirewallAllowed(
+            getenv(self::DOCKER_FIREWALL_ENV),
+            $networkMode,
+            self::hasIptablesCapability()
+        );
+        if ($allowed) {
+            $allowed = file_put_contents(self::DOCKER_FIREWALL_MARKER_FILE, '1' . PHP_EOL) !== false;
+        } elseif (file_exists(self::DOCKER_FIREWALL_MARKER_FILE)) {
+            unlink(self::DOCKER_FIREWALL_MARKER_FILE);
+        }
+        if (getenv(self::DOCKER_FIREWALL_ENV) === '1') {
+            SystemMessages::sysLogMsg(
+                __METHOD__,
+                'Container firewall ' . ($allowed ? 'enabled' : 'refused: needs own network (not host) and NET_ADMIN'),
+                $allowed ? LOG_INFO : LOG_WARNING
+            );
+        }
+    }
+
+    /**
+     * Pure helper for {@see refreshDockerFirewallMarker()}.
+     *
+     * Host networking is refused: flushing INPUT there would wipe the host's own firewall.
+     * shortcut: assumes the client IP is visible (Linux bridge, macvlan/ipvlan); behind NAT that hides it
+     * (Docker Desktop, userland-proxy) fail2ban may ban the gateway and lock everyone out. Upgrade: add the
+     * gateway to ignoreip if such reports appear.
+     *
+     * @param string|false $env          Value of MIKOPBX_CONTAINER_FIREWALL, false if unset.
+     * @param string       $networkMode  Result of {@see getDockerNetworkMode()}.
+     * @param bool         $iptablesWorks Whether iptables runs (NET_ADMIN granted).
+     */
+    public static function isDockerFirewallAllowed(string|false $env, string $networkMode, bool $iptablesWorks): bool
+    {
+        return $env === '1' && $networkMode === 'bridge' && $iptablesWorks;
+    }
+
 
     /**
      * Detect LXC from the process environment: works for root, not for php-fpm workers.

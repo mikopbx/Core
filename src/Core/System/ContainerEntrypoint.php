@@ -119,6 +119,7 @@ class ContainerEntrypoint extends Injectable
 
         // Let php-fpm workers (www) detect LXC; they cannot read the container environment.
         System::refreshLxcMarker();
+        System::refreshDockerFirewallMarker();
 
         // user.id / group.id live in /cf/private (#1367)
         Storage::preparePrivateDir();

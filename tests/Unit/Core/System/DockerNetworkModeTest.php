@@ -113,4 +113,21 @@ class DockerNetworkModeTest extends AbstractUnitTest
             'DOCKER_NETWORK_MODE must be one of the four contractually-defined values'
         );
     }
+
+    /**
+     * #1110: the Docker firewall opt-in needs the env flag, own network and NET_ADMIN.
+     */
+    public function testDockerFirewallOptIn(): void
+    {
+        $this->assertTrue(System::isDockerFirewallAllowed('1', 'bridge', true));
+        // Unset or other values keep today's behaviour.
+        $this->assertFalse(System::isDockerFirewallAllowed(false, 'bridge', true));
+        $this->assertFalse(System::isDockerFirewallAllowed('0', 'bridge', true));
+        $this->assertFalse(System::isDockerFirewallAllowed('true', 'bridge', true));
+        // Host network: flushing INPUT would wipe the host firewall.
+        $this->assertFalse(System::isDockerFirewallAllowed('1', 'host', true));
+        $this->assertFalse(System::isDockerFirewallAllowed('1', 'unknown', true));
+        // No NET_ADMIN.
+        $this->assertFalse(System::isDockerFirewallAllowed('1', 'bridge', false));
+    }
 }

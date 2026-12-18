@@ -91,7 +91,7 @@ class GetRecordAction
             
             // Add system information
             $data['availableRules'] = $defaultRules;  // All possible firewall rule templates
-            $data['isDocker'] = System::isDocker();
+            $data['isDocker'] = System::isDocker() && !System::canManageFirewall(); // #1110
             $data['dockerSupportedServices'] = ['WEB', 'AMI', 'SIP & RTP', 'IAX'];
 
             $res->data = $data;

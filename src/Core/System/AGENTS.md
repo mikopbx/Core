@@ -8,11 +8,15 @@ and DHCP clients, process/storage helpers, and the rootfs overlay in `RootFS/`.
 - `System::isDocker()` (`/.dockerenv`), `System::isLxc()` (`container=lxc` in env or
   `/proc/1/environ`), `System::isContainer()` = either.
 - Branch new code on `System::canManageNetwork()` (false only in Docker) and
-  `System::canManageFirewall()` (false in Docker; in LXC requires `CAP_NET_ADMIN`, probed
-  by `hasIptablesCapability()`), not on `isDocker()`.
+  `System::canManageFirewall()` (false in Docker unless the container opted in with
+  `MIKOPBX_CONTAINER_FIREWALL=1` on its own network with `NET_ADMIN`, decided at boot into a
+  marker file, #1110; in LXC requires `CAP_NET_ADMIN`, probed by `hasIptablesCapability()`), not on `isDocker()`.
+  Limitation of the Docker opt-in: only for networks where the real client IP reaches the
+  container (plain Linux bridge, macvlan/ipvlan). Behind NAT that hides it (Docker Desktop,
+  userland-proxy) every client comes from the gateway and fail2ban may ban them all.
 - Shell counterparts in `RootFS/sbin/shell_functions.sh`: `is_docker`, `is_lxc`,
   `is_container`, `can_manage_network` (no firewall variant).
-- Docker: networking, iptables and NTP belong to the host; `DnsConf` keeps Docker's
+- Docker: networking, iptables (unless opted in, see above) and NTP belong to the host; `DnsConf` keeps Docker's
   embedded resolver `127.0.0.11` in `/etc/resolv.conf`. LXC behaves like a VM.
 
 ## Network / DHCP conventions
