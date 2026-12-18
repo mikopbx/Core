@@ -155,6 +155,17 @@ class IptablesConf extends Injectable
 
             $arr_command   = [];
             $arr_command[] = $this->getIptablesInputRule('', '-m conntrack --ctstate ESTABLISHED,RELATED');
+            // #1458: without these the final ip6tables DROP breaks IPv6 (RFC 4890: PMTU, RA, ND)
+            $arr_command[] = 'ip6tables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT';
+            $icmpv6Types = [
+                'packet-too-big',
+                'router-advertisement',
+                'neighbour-solicitation',
+                'neighbour-advertisement',
+            ];
+            foreach ($icmpv6Types as $type) {
+                $arr_command[] = "ip6tables -A INPUT -p icmpv6 --icmpv6-type $type -j ACCEPT";
+            }
 
             // Drop packets from known SIP scanners by User-Agent string match
             $t = hrtime(true);
@@ -368,6 +379,10 @@ class IptablesConf extends Injectable
 
         // Generate appropriate firewall command
         if ($isIpv6) {
+            if ($protocol === 'icmp') {
+                $protocol   = 'icmpv6';
+                $other_data = str_replace('--icmp-type', '--icmpv6-type', $other_data);
+            }
             return "ip6tables -A INPUT -s $subnet -p $protocol $other_data $action";
         } else {
             return "iptables -A INPUT -s $subnet -p $protocol $other_data $action";
@@ -557,7 +572,7 @@ class IptablesConf extends Injectable
         foreach ($options as $subnet => $protocols) {
             foreach ($protocols as $protocol => $ports) {
                 if ($protocol === 'icmp') {
-                    $other_data = '--icmp-type echo-reques';
+                    $other_data = '--icmp-type echo-request';
                 } else {
                     $portsString = implode(',', array_unique($ports));
                     $other_data = "-m multiport --dport $portsString";
