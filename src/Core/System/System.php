@@ -554,6 +554,9 @@ class System extends Injectable
      * Pure helper for {@see refreshDockerFirewallMarker()}.
      *
      * Host networking is refused: flushing INPUT there would wipe the host's own firewall.
+     * shortcut: assumes the client IP is visible (Linux bridge, macvlan/ipvlan); behind NAT that hides it
+     * (Docker Desktop, userland-proxy) fail2ban may ban the gateway and lock everyone out. Upgrade: add the
+     * gateway to ignoreip if such reports appear.
      *
      * @param string|false $env          Value of MIKOPBX_CONTAINER_FIREWALL, false if unset.
      * @param string       $networkMode  Result of {@see getDockerNetworkMode()}.
