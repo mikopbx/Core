@@ -105,5 +105,22 @@ class TestModules:
             assert data.get('d_status') == 'NOT_FOUND', \
                 f"Expected d_status=NOT_FOUND for {params or 'path id only'}, got {raw.status_code}: {raw.text}"
 
+    def test_06_install_from_package_requires_file_path_and_file_id(self, api_client):
+        """POST /modules:installFromPackage without filePath or fileId must answer 400 (#1371).
+
+        Before the fix the worker failed on "Undefined array key" and answered a generic 500.
+        """
+        for payload in ({'filePath': '/storage/usbdisk1/mikopbx/tmp/X.zip'}, {'fileId': 'abc'}):
+            # Sent raw and without the async header, so the 400 reaches the client
+            raw = api_client.session.post(
+                f"{api_client.base_url}/modules:installFromPackage",
+                json=payload,
+                headers=api_client._get_headers(),
+                timeout=30
+            )
+            assert raw.status_code == 400, \
+                f"Expected HTTP 400 for {payload}, got {raw.status_code}: {raw.text}"
+            assert raw.json().get('result') is False, f"Expected result=false, got: {raw.text}"
+
 if __name__ == '__main__':
     pytest.main([__file__, '-v', '-s'])

@@ -89,9 +89,17 @@ class ModulesManagementProcessor extends Injectable
                     );
                     break;
                 case 'installFromPackage':
-                    $filePath = $data['filePath'];
-                    $fileId = $data['fileId'];
+                    // Scalar, not string: sanitizeData() turns a numeric id into an int
+                    $filePath = is_scalar($data['filePath'] ?? null) ? (string)$data['filePath'] : '';
+                    $fileId = is_scalar($data['fileId'] ?? null) ? (string)$data['fileId'] : '';
                     $asyncChannelId = $request['asyncChannelId'];
+                    // Both are documented as required (#1371): answer 400 instead of a generic 500.
+                    if ($filePath === '' || $fileId === '') {
+                        $res->success = false;
+                        $res->messages['error'][] = 'filePath and fileId are required';
+                        $res->httpCode = 400;
+                        break;
+                    }
                     if (self::useLegacyInstallPipeline()) {
                         $installer = new InstallFromPackageAction($asyncChannelId, $filePath, $fileId);
                         $installer->start();
