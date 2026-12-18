@@ -48,11 +48,9 @@ class GetAdviceListAction extends Injectable
         $managedCache = $di->get(ManagedCacheProvider::SERVICE_NAME);
         foreach (WorkerPrepareAdvice::ARR_ADVICE_TYPES as $adviceType) {
             $cacheKey = WorkerPrepareAdvice::getCacheKey($adviceType['type']);
-            $advice = [];
             $cachedData = $managedCache->get($cacheKey);
-            if ($cachedData !== null) {
-                $advice = $cachedData;
-            }
+            // #1353: get() returns false when the key expires between its has() and GET; that is a miss
+            $advice = is_array($cachedData) ? $cachedData : [];
             
             foreach ($advice as $key => $messages) {
                 if (!isset($result[$key])) {
