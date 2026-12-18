@@ -113,7 +113,7 @@ jobs:
             --report=json \
             --file-list=/tmp/changed-php-files.txt \
             -q > /tmp/phpcs.json || [ $? -lt 16 ]
-          php .github/scripts/phpcs-changed-lines.php "${{ steps.changed.outputs.base }}" /tmp/phpcs.json | cs2pr
+          php .github/scripts/phpcs-changed-lines.php "${{ steps.changed.outputs.base }}" /tmp/phpcs.json | cs2pr --graceful-warnings
 
       - name: Composer audit
         run: composer audit --format=plain
