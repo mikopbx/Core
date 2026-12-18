@@ -155,13 +155,15 @@ class IptablesConf extends Injectable
 
             $arr_command   = [];
             $arr_command[] = $this->getIptablesInputRule('', '-m conntrack --ctstate ESTABLISHED,RELATED');
-            // #1458: without these the final ip6tables DROP breaks IPv6 (RFC 4890: PMTU, RA, ND)
+            // #1458: without these the final ip6tables DROP breaks IPv6 (RFC 4890: PMTU, RA, ND, MLD).
+            // The kernel itself rejects ND with hop limit != 255 and MLD from non-link-local sources.
             $arr_command[] = 'ip6tables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT';
             $icmpv6Types = [
                 'packet-too-big',
                 'router-advertisement',
                 'neighbour-solicitation',
                 'neighbour-advertisement',
+                '130', '131', '132', '143', // MLD query, report, done, MLDv2 report
             ];
             foreach ($icmpv6Types as $type) {
                 $arr_command[] = "ip6tables -A INPUT -p icmpv6 --icmpv6-type $type -j ACCEPT";
