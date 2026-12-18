@@ -15,6 +15,7 @@ use MikoPBX\PBXCoreREST\Http\RestErrorResponseHandler;
 use MikoPBX\PBXCoreREST\Lib\Modules\ModuleInstallationBase;
 use MikoPBX\PBXCoreREST\Lib\PBXApiResult;
 use MikoPBX\PBXCoreREST\Lib\PbxExtensionsProcessor;
+use MikoPBX\PBXCoreREST\Lib\SystemManagementProcessor;
 use MikoPBX\PBXCoreREST\Lib\PerformanceMetrics;
 use MikoPBX\PBXCoreREST\Services\SecretAccessPolicy;
 use RuntimeException;
@@ -1003,6 +1004,7 @@ class WorkerApiCommands extends WorkerRedisBase
      * When multiple worker instances perform concurrent writes, SQLite may return
      * "database is locked" even with WAL mode and busy_timeout. This method retries
      * with exponential backoff as a safety net for writes outside executeInTransaction().
+     * A factory reset (system:restoreDefault) gets one attempt: it is destructive and not idempotent (#1457).
      *
      * @param array $request Request data
      * @param string $processor Processor class name
@@ -1012,8 +1014,13 @@ class WorkerApiCommands extends WorkerRedisBase
     private function executeWithRetry(array $request, string $processor): PBXApiResult
     {
         $lastException = null;
+        // #1457: a factory reset is destructive and not idempotent; never re-run it from the start
+        $maxAttempts = is_a($processor, SystemManagementProcessor::class, true)
+            && ($request['action'] ?? '') === 'restoreDefault'
+            ? 1
+            : self::DB_LOCKED_MAX_RETRIES;
 
-        for ($attempt = 1; $attempt <= self::DB_LOCKED_MAX_RETRIES; $attempt++) {
+        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
             try {
                 return $processor::callback($request);
             } catch (\PDOException $e) {
@@ -1021,7 +1028,7 @@ class WorkerApiCommands extends WorkerRedisBase
                     throw $e;
                 }
                 $lastException = $e;
-                if ($attempt < self::DB_LOCKED_MAX_RETRIES) {
+                if ($attempt < $maxAttempts) {
                     SystemMessages::sysLogMsg(
                         static::class,
                         "Database locked on attempt {$attempt}, retrying...",
