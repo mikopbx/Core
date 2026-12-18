@@ -37,8 +37,8 @@ checkBootPartitionTable() {
 
 # Function to mount disks smaller than 60MB
 searchNewFirmware() {
-  # Get a list of block devices with their UUIDs.
-  list="$(/bin/lsblk -r -p -o NAME,UUID | /bin/busybox grep '1 ' | /bin/busybox cut -f 1 -d ' ')";
+  # First partitions only: a whole disk named *1 (/dev/nvme0n1) must not be mounted (#1415).
+  list="$(/bin/lsblk -r -p -n -o NAME,TYPE | /bin/busybox grep '1 part$' | /bin/busybox cut -f 1 -d ' ')";
   # Iterate over the block devices.
   for disk in $list; do
     size="$(/bin/lsblk "$disk" -P -b -o SIZE | /bin/busybox cut -f 2 -d '"' | /bin/busybox cut -f 1 -d 'M')";
