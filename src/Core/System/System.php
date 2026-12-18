@@ -529,13 +529,15 @@ class System extends Injectable
      */
     public static function refreshDockerFirewallMarker(): void
     {
+        // docker0 visible = host netns even if eth0 is a veth (Docker inside LXC with --network=host)
+        $networkMode = is_dir('/sys/class/net/docker0') ? 'host' : self::getDockerNetworkMode();
         $allowed = self::isDocker() && self::isDockerFirewallAllowed(
             getenv(self::DOCKER_FIREWALL_ENV),
-            self::getDockerNetworkMode(),
+            $networkMode,
             self::hasIptablesCapability()
         );
         if ($allowed) {
-            file_put_contents(self::DOCKER_FIREWALL_MARKER_FILE, '1' . PHP_EOL);
+            $allowed = file_put_contents(self::DOCKER_FIREWALL_MARKER_FILE, '1' . PHP_EOL) !== false;
         } elseif (file_exists(self::DOCKER_FIREWALL_MARKER_FILE)) {
             unlink(self::DOCKER_FIREWALL_MARKER_FILE);
         }
