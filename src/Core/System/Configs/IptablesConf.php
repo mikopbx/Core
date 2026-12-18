@@ -492,7 +492,8 @@ class IptablesConf extends Injectable
             // ICMP rules store port 0 and their ports are never used in the command.
             // An empty or zero portto means a single port, not a range.
             $hasPortTo = !in_array(trim((string)$rule->portto), ['', '0'], true);
-            if ($rule->protocol !== 'icmp'
+            if (
+                $rule->protocol !== 'icmp'
                 && (!PbxSettings::isValidPort($rule->portfrom)
                     || ($hasPortTo && !PbxSettings::isValidPort($rule->portto)))
             ) {
