@@ -357,7 +357,8 @@ class Fail2BanConf extends SystemConfigClass
             PbxSettings::getPortByKey(PbxSettings::SIP_PORT),
             PbxSettings::getPortByKey(PbxSettings::TLS_PORT),
             PbxSettings::getPortByKey(PbxSettings::IAX_PORT),
-            PbxSettings::getPortByKey(PbxSettings::RTP_PORT_FROM) . ':' . PbxSettings::getPortByKey(PbxSettings::RTP_PORT_TO),
+            PbxSettings::getPortByKey(PbxSettings::RTP_PORT_FROM)
+                . ':' . PbxSettings::getPortByKey(PbxSettings::RTP_PORT_TO),
             PbxSettings::getPortByKey(PbxSettings::AJAM_PORT_TLS)
         ];
         $asteriskAMI = [
