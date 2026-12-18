@@ -454,26 +454,25 @@ abstract class PbxExtensionSetupBase extends Injectable implements PbxExtensionS
         }
         Processes::mwExec("$rm -rf {$this->moduleDir}");
 
-        // Remove assets
-        // IMG
-        $imgCacheDir = appPath('sites/admin-cabinet/assets/img/cache');
-        $moduleImageCacheDir = "$imgCacheDir/$this->moduleUniqueID";
-        if (file_exists($moduleImageCacheDir)) {
-            unlink($moduleImageCacheDir);
+        // Remove the links installFiles() created outside the module folder.
+        // #1407: is_link(), because file_exists() is false once the folder above is gone.
+        $moduleLinks = [
+            appPath('sites/admin-cabinet/assets/img/cache') . "/$this->moduleUniqueID",
+            appPath('sites/admin-cabinet/assets/css/cache') . "/$this->moduleUniqueID",
+            appPath('sites/admin-cabinet/assets/js/cache') . "/$this->moduleUniqueID",
+            appPath('src/AdminCabinet/Views/Modules') . "/$this->moduleUniqueID",
+        ];
+        // AGI scripts: only the links that point into this module's folder.
+        $agiBinDir = Directories::getDir(Directories::AST_AGI_BIN_DIR);
+        foreach (glob("$agiBinDir/*.php") ?: [] as $agiLink) {
+            if (is_link($agiLink) && str_starts_with((string)readlink($agiLink), "{$this->moduleDir}/")) {
+                $moduleLinks[] = $agiLink;
+            }
         }
-
-        // CSS
-        $cssCacheDir = appPath('sites/admin-cabinet/assets/css/cache');
-        $moduleCSSCacheDir = "$cssCacheDir/$this->moduleUniqueID";
-        if (file_exists($moduleCSSCacheDir)) {
-            unlink($moduleCSSCacheDir);
-        }
-
-        // JS
-        $jsCacheDir = appPath('sites/admin-cabinet/assets/js/cache');
-        $moduleJSCacheDir = "$jsCacheDir/$this->moduleUniqueID";
-        if (file_exists($moduleJSCacheDir)) {
-            unlink($moduleJSCacheDir);
+        foreach ($moduleLinks as $link) {
+            if (is_link($link)) {
+                unlink($link);
+            }
         }
 
         // NOTE: Sound files are NOT removed during module uninstallation
