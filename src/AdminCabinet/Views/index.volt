@@ -28,6 +28,7 @@
 		var globalPBXLicense = {{ PBXLicense | json_encode }};
     var globalModuleUniqueId = '{{ globalModuleUniqueId }}';
 		var globalLastSentryEventId = '{{ lastSentryEventId }}';
+		var globalSentryEnvironment = {{ sentryEnvironment | json_encode }};
 		var globalWebAdminLanguage = '{{ WebAdminLanguage }}';
     var globalCurrentPage = '{{ currentPage }}';
     </script>

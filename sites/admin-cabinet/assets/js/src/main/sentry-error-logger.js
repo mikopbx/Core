@@ -18,7 +18,7 @@
 
 
 /* global Sentry, jQuery, globalPBXVersion, globalPBXLicense,
-globalLastSentryEventId, globalTranslate, localStorage */
+globalLastSentryEventId, globalSentryEnvironment, globalTranslate, localStorage */
 
 /**
  * Shows the Sentry report dialog for error reporting.
@@ -217,6 +217,7 @@ Sentry.onLoad(() => {
     Sentry.init({
         dsn: 'https://07be0eff8a5c463fbac3e90ae5c7d039@sentry.miko.ru/1',
         release: `mikopbx@${globalPBXVersion}`,
+        environment: globalSentryEnvironment,
 
         // SDK-level guard — runs before beforeSend, matches against the
         // synthesized "Object captured as exception with keys: …" message

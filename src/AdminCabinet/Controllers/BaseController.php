@@ -127,6 +127,8 @@ class BaseController extends Controller
 
         $this->view->submitMode = 'SaveSettings';
         $this->view->lastSentryEventId = $this->setLastSentryEventId();
+        // #1429: the browser SDK reports the same environment as the backend SentryConf
+        $this->view->sentryEnvironment = $this->config->path('sentry.environment') ?? 'development';
         $this->view->PBXVersion = PbxSettings::getValueByKey(PbxSettings::PBX_VERSION);
         $this->view->PBXName = PbxSettings::getValueByKey(PbxSettings::PBX_NAME);
         $this->view->MetaTegHeadDescription = $this->translation->_('MetaTegHeadDescription');
