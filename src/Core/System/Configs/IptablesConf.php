@@ -158,6 +158,8 @@ class IptablesConf extends Injectable
             // #1458: without these the final ip6tables DROP breaks IPv6 (RFC 4890: PMTU, RA, ND, MLD).
             // The kernel itself rejects ND with hop limit != 255 and MLD from non-link-local sources.
             $arr_command[] = 'ip6tables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT';
+            // DHCPv6 replies come from the server's link-local address, so conntrack sees them as NEW
+            $arr_command[] = 'ip6tables -A INPUT -s fe80::/10 -p udp --sport 547 --dport 546 -j ACCEPT';
             $icmpv6Types = [
                 'packet-too-big',
                 'router-advertisement',
