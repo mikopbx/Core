@@ -301,7 +301,8 @@ class IptablesConfIpv6Test extends TestCase
         );
 
         $this->assertStringContainsString('ip6tables', $rule, 'ICMPv6 rule should use ip6tables for IPv6');
-        $this->assertStringContainsString('-p icmp', $rule, 'Rule should specify protocol (ICMPv6 in ip6tables)');
+        $this->assertStringContainsString('-p icmpv6 --icmpv6-type echo-request', $rule, 'ICMPv6 match');
+        $this->assertStringNotContainsString('--icmp-type', $rule, 'ip6tables rejects the IPv4 icmp match');
     }
 
     /**
