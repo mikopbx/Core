@@ -559,13 +559,47 @@ class IptablesConf extends Injectable
                 if ($protocol === 'icmp') {
                     $other_data = '--icmp-type echo-reques';
                 } else {
-                    $portsString = implode(',', array_unique($ports));
-                    $other_data = "-m multiport --dport $portsString";
+                    foreach (self::splitMultiportPorts(array_unique($ports)) as $portsString) {
+                        $other_data = "-m multiport --dport $portsString";
+                        $arr_command[] = $this->getFirewallRule($subnet, $protocol, $other_data);
+                    }
+                    continue;
                 }
 
                 $arr_command[] = $this->getFirewallRule($subnet, $protocol, $other_data);
             }
         }
+    }
+
+    /**
+     * Splits ports into multiport lists of at most 15 slots each.
+     *
+     * The kernel rejects a multiport match with more than 15 slots; a range a:b takes two.
+     * A rejected command is not reported, so the final DROP would close these ports (#1460).
+     *
+     * @param array<int|string> $ports Single ports and a:b ranges.
+     *
+     * @return array<string> Comma-separated port lists.
+     */
+    private static function splitMultiportPorts(array $ports): array
+    {
+        $groups = [];
+        $group = [];
+        $slots = 0;
+        foreach ($ports as $port) {
+            $size = str_contains((string)$port, ':') ? 2 : 1;
+            if ($slots + $size > 15) {
+                $groups[] = implode(',', $group);
+                $group = [];
+                $slots = 0;
+            }
+            $group[] = $port;
+            $slots += $size;
+        }
+        if ($group !== []) {
+            $groups[] = implode(',', $group);
+        }
+        return $groups;
     }
 
     /**
