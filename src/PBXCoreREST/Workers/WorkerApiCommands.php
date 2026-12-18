@@ -1004,6 +1004,7 @@ class WorkerApiCommands extends WorkerRedisBase
      * When multiple worker instances perform concurrent writes, SQLite may return
      * "database is locked" even with WAL mode and busy_timeout. This method retries
      * with exponential backoff as a safety net for writes outside executeInTransaction().
+     * A factory reset (system:restoreDefault) gets one attempt: it is destructive and not idempotent (#1457).
      *
      * @param array $request Request data
      * @param string $processor Processor class name
