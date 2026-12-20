@@ -328,6 +328,12 @@ class UpgradeFromImageAction extends Injectable
             // Write the future release update script to the boot partition
             $res = self::extractNewUpdateScript($parameters['imageFileLocation'], $upgradeScriptDir);
             if (!$res->success) {
+                // The running system's scripts lack every fix shipped in the new image's ones.
+                SystemMessages::sysLogMsg(
+                    __CLASS__,
+                    'Could not extract the update scripts from the new image; using the current system ones',
+                    LOG_WARNING
+                );
                 $res = self::extractCurrentUpdateScript($upgradeScriptDir);
                 if ($res->success) {
                     $res->messages[] = "The update script has been written to the boot partition.";
@@ -505,9 +511,18 @@ class UpgradeFromImageAction extends Injectable
      */
     private static function extractFileFromInitramfs(string $initramfsPath, string $filePath, string $outputPath): void
     {
-        $busybox = Util::which('busybox');
-        $cpio = Util::which('cpio');
-        $cmd = "$busybox gunzip -c '$initramfsPath' | $cpio -i --to-stdout '$filePath' 2>/dev/null> '$outputPath'";
+        // The initramfs of current images is xz-compressed. Reading it with gunzip only failed every
+        // time, and the upgrade silently ran the update scripts of the running (old) system (#1491).
+        $magic = (string)file_get_contents($initramfsPath, false, null, 0, 6);
+        if (str_starts_with($magic, "\xFD7zXZ")) {
+            $decompress = escapeshellarg(Util::which('xz')) . ' -dc';
+        } else {
+            $decompress = escapeshellarg(Util::which('busybox')) . ' gunzip -c';
+        }
+        $cpio = escapeshellarg(Util::which('cpio'));
+        $cmd = "$decompress " . escapeshellarg($initramfsPath)
+            . " | $cpio -i --to-stdout " . escapeshellarg($filePath)
+            . ' 2>/dev/null > ' . escapeshellarg($outputPath);
         exec($cmd);
     }
 

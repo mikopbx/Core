@@ -21,8 +21,10 @@ declare(strict_types=1);
 
 namespace MikoPBX\Tests\Unit\PBXCoreREST\Lib\System;
 
+use MikoPBX\Core\System\Util;
 use MikoPBX\PBXCoreREST\Lib\System\UpgradeFromImageAction;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
 
 /**
  * Unit tests for the single-disk layout detection that gates the pre-upgrade
@@ -90,5 +92,39 @@ final class UpgradeFromImageActionTest extends TestCase
         $this->assertStringContainsString('lxc', strtolower((string)$res->messages[0]));
         $this->assertNotContains('Invalid image file location', $res->messages);
         $this->assertArrayNotHasKey('imageFileLocation', $res->data);
+    }
+
+    /**
+     * #1491: the initramfs of current images is xz-compressed. Reading it with gunzip only failed every time,
+     * and the upgrade silently ran the old system's pbx_firmware instead of the new image's one.
+     */
+    public function testExtractsUpdateScriptFromXzInitramfs(): void
+    {
+        $xz = Util::which('xz');
+        $cpio = Util::which('cpio');
+        if (!is_executable($xz) || !is_executable($cpio)) {
+            $this->markTestSkipped('xz and cpio are needed to build an initramfs fixture');
+        }
+        $dir = sys_get_temp_dir() . '/upgrade-initramfs-' . uniqid('', true);
+        mkdir("$dir/root/sbin", 0700, true);
+        try {
+            $script = "#!/bin/bash\necho new-image-pbx_firmware\n";
+            file_put_contents("$dir/root/sbin/pbx_firmware", $script);
+            exec(
+                'cd ' . escapeshellarg("$dir/root") . " && find . | $cpio -o -H newc 2>/dev/null"
+                . " | $xz -6 --check=crc32 > " . escapeshellarg("$dir/initramfs.igz"),
+                $out,
+                $rc
+            );
+            $this->assertSame(0, $rc, 'could not build the xz initramfs fixture');
+
+            $extract = new ReflectionMethod(UpgradeFromImageAction::class, 'extractFileFromInitramfs');
+            $extract->setAccessible(true);
+            $extract->invoke(null, "$dir/initramfs.igz", 'sbin/pbx_firmware', "$dir/pbx_firmware");
+
+            $this->assertSame($script, (string)file_get_contents("$dir/pbx_firmware"));
+        } finally {
+            exec('rm -rf ' . escapeshellarg($dir));
+        }
     }
 }
