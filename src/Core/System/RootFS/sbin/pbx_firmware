@@ -252,6 +252,11 @@ PART4_FAILED_MARKER=/cf/storage-preserve-failed
 # Succeeds when the marker exists. Early at boot (check-update-pbx) /cf is not
 # mounted yet: look at partition 3 of the disk read-only instead.
 part4_failed_marker_present() {
+    # pbx_firmware passes the marker it saved from the old configuration
+    # partition: the freshly written partition 3 does not carry it yet.
+    if [ -n "$PART4_FAILED_MARKER_COPY" ] && [ -f "$PART4_FAILED_MARKER_COPY" ]; then
+        return 0
+    fi
     if /bin/busybox grep -q ' /cf ' /proc/mounts 2>/dev/null; then
         [ -f "$PART4_FAILED_MARKER" ]
         return
@@ -1356,6 +1361,14 @@ if [ -r "${img_file}" ]; then
       if [ ! -f /sbin/shell_functions.sh ]; then
         echo_error "The OLD part4 script sources /sbin/shell_functions.sh, which is missing here; it may abort before partition 4 is set up."
       fi
+    fi
+    # An unrepaired Storage from an earlier failed update (saved marker): partition
+    # 4 may be missing, and "create" would format it. Run "update" and let the
+    # part4 script see the saved marker (GitHub #1491).
+    if [ -f "$STORAGE_MARKER_SAVED" ]; then
+      export PART4_FAILED_MARKER_COPY="$STORAGE_MARKER_SAVED"
+      part4Action='update'
+      echo_info "An earlier update could not preserve Storage; partition 4 will not be created or formatted."
     fi
     echo_info "part4 script: $part4Script"
     /bin/sh "$part4Script" "$part4Action" "$DISK";

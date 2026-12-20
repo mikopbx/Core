@@ -122,6 +122,11 @@ PART4_FAILED_MARKER=/cf/storage-preserve-failed
 # Succeeds when the marker exists. Early at boot (check-update-pbx) /cf is not
 # mounted yet: look at partition 3 of the disk read-only instead.
 part4_failed_marker_present() {
+    # pbx_firmware passes the marker it saved from the old configuration
+    # partition: the freshly written partition 3 does not carry it yet.
+    if [ -n "$PART4_FAILED_MARKER_COPY" ] && [ -f "$PART4_FAILED_MARKER_COPY" ]; then
+        return 0
+    fi
     if /bin/busybox grep -q ' /cf ' /proc/mounts 2>/dev/null; then
         [ -f "$PART4_FAILED_MARKER" ]
         return

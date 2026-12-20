@@ -33,6 +33,7 @@
 #   - next boot after a failed preserve -> no mkfs on the existing Storage (#1491)
 #   - first boot of a fresh image -> partition 4 is still created and formatted
 #   - same, but partition 3 carries the failed-preserve marker -> exit 14, no mkfs (#1491)
+#   - same during a second update, marker only in pbx_firmware's saved copy -> exit 14 (#1491)
 #
 # #1418 delivery check: the same scenarios must also pass through the copy of
 # the script embedded in pbx_firmware, because during a real update that
@@ -331,6 +332,11 @@ run_fresh_image_boot_case() {
     /sbin/parted -s "$loop" rm 4 2>/dev/null
     /bin/busybox gunzip -c "$IMG" | tail -c 1048576 | dd of="$loop" bs=1M seek=600 count=1 conv=fsync 2>/dev/null
     reread "$loop"
+    if [ "$mode" = "saved-marker" ]; then
+        # pbx_firmware saved the marker from the old partition 3; the new one has none.
+        expectRc=14
+        printf 'code=12\n' > /tmp/storage-preserve-failed.saved
+    fi
     if [ "$mode" = "marked" ]; then
         expectRc=14
         if mount "${loop}p3" "$MNT" 2>/dev/null; then
@@ -343,8 +349,10 @@ run_fresh_image_boot_case() {
     fi
 
     (unset PART4_PRESERVE PART4_START FS_BACKUP_PART4 FS_BACKUP_PART4_MD5 STORAGE_UUID
+     [ "$mode" = "saved-marker" ] && export PART4_FAILED_MARKER_COPY=/tmp/storage-preserve-failed.saved
      /bin/sh "$script" update "$loop") > /tmp/part4.log 2>&1
     rc=$?
+    rm -f /tmp/storage-preserve-failed.saved
     reread "$loop"
     marker='unmounted'
     if [ "$expectRc" = "14" ]; then
@@ -425,5 +433,6 @@ run_case "legacy-recreate-damaged-superblock" 500117503 0 14 "$EMBEDDED" preclob
 run_clobbered_superblock_boot_case "boot-after-failed-preserve-keeps-storage"
 run_fresh_image_boot_case "fresh-image-boot-formats-part4"
 run_fresh_image_boot_case "boot-after-missing-part4-with-marker-keeps-storage" /sbin/initial_storage_part_four marked
+run_fresh_image_boot_case "second-update-with-saved-marker-keeps-storage" "$EMBEDDED" saved-marker
 
 exit "$FAILED"

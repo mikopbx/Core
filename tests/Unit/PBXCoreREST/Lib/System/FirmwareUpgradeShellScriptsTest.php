@@ -340,6 +340,18 @@ final class FirmwareUpgradeShellScriptsTest extends TestCase
             'restore_cf_configuration "${partition3Name}" && carry_storage_preserve_marker /cf',
             $firmware
         );
+        // A second update over an unrepaired Storage: the saved marker reaches the part4 script and
+        // partition 4 is never set up with "create".
+        $this->assertStringContainsString('export PART4_FAILED_MARKER_COPY="$STORAGE_MARKER_SAVED"', $firmware);
+        $this->assertStringContainsString(
+            'if [ -n "$PART4_FAILED_MARKER_COPY" ] && [ -f "$PART4_FAILED_MARKER_COPY" ]; then',
+            $part4
+        );
+        $copy = strpos($firmware, 'export PART4_FAILED_MARKER_COPY="$STORAGE_MARKER_SAVED"');
+        $run = strpos($firmware, '/bin/sh "$part4Script" "$part4Action" "$DISK";');
+        $this->assertIsInt($copy);
+        $this->assertIsInt($run);
+        $this->assertLessThan($run, $copy);
         // A partition 3 already mounted elsewhere (EBUSY for a second mount) is read where it is.
         $this->assertStringContainsString("'$1 == d {print $2; exit}' /proc/mounts", $part4);
         // Legacy recreate: a verified backup keeps the existing-partition mkfs guards in force.
