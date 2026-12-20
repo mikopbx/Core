@@ -100,7 +100,7 @@ final class FirmwareUpgradeShellScriptsTest extends TestCase
             'echo "fix" | /sbin/parted "$dev" print free ---pretend-input-tty >> "$logFile" 2>&1;'
         );
         $mkpart = strpos($part4, '"mkpart primary ext4 ${PART4_START}s 100%"');
-        $restore = strpos($part4, 'dd if="$FS_BACKUP_PART4" of="$partitionFour" bs=1M count=1');
+        $restore = strpos($part4, 'if ! part4_restore_superblock "$partitionFour"; then');
         $this->assertIsInt($grow);
         $this->assertIsInt($mkpart);
         $this->assertIsInt($restore);
@@ -125,7 +125,231 @@ final class FirmwareUpgradeShellScriptsTest extends TestCase
         $this->assertStringContainsString('/sbin/dumpe2fs -h "$partitionFour"', $part4);
         $this->assertStringContainsString('exit 11;', $part4);
         $this->assertStringContainsString('exit 12;', $part4);
-        $this->assertStringContainsString('    7|8|9|10|11|12)', $firmware);
+        $this->assertStringContainsString('    7|8|9|10|11|12|13|14) part4Failed=1 ;;', $firmware);
+    }
+
+    /**
+     * GitHub #1491: after a failed preserve the next boot runs "update" without the
+     * preserve environment on a Storage whose primary superblock was clobbered. An
+     * existing partition 4 that still has a backup ext superblock must never be
+     * formatted; a partition 4 created by this run (fresh image) still is.
+     */
+    public function testUpdateNeverFormatsExistingPart4WithBackupSuperblock(): void
+    {
+        $part4 = file_get_contents(self::ROOTFS_SBIN . '/initial_storage_part_four');
+
+        $this->assertIsString($part4);
+        $this->assertStringContainsString('part4_has_ext_filesystem() {', $part4);
+        $this->assertStringContainsString('for part4Superblock in 32768:4096 16384:2048 8193:1024; do', $part4);
+        // dumpe2fs exits 1 on a backup superblock whose journal it cannot read: test the magic, not the exit code.
+        $this->assertStringContainsString("grep -q '^Filesystem magic number: *0xEF53$'", $part4);
+        $this->assertStringContainsString('exit 14', $part4);
+
+        $detect = strpos($part4, "grep -w '^4' > /dev/null; then");
+        $existed = strpos($part4, '[ -n "$partitionFour" ] && part4Existed=1');
+        $partitioning = strpos($part4, 'if [ "$PART4_PRESERVE" = "1" ] && [ -n "$PART4_START" ]; then');
+        $this->assertIsInt($detect);
+        $this->assertIsInt($existed);
+        $this->assertIsInt($partitioning);
+        $this->assertLessThan($existed, $detect);
+        $this->assertLessThan($partitioning, $existed);
+
+        // The skip-mkfs branch must come before the legacy mkfs branch of the same if/elif chain.
+        $skipMkfs = strpos($part4, 'holds an existing ext filesystem, skip mkfs.');
+        $firstMkfs = strpos($part4, '/sbin/mkfs.ext4 -qF "$partitionFour"');
+        $this->assertIsInt($skipMkfs);
+        $this->assertIsInt($firstMkfs);
+        $this->assertLessThan($firstMkfs, $skipMkfs);
+
+        // The refusal must run before the mount-failure mkfs fallback.
+        $refuse = strpos($part4, 'part4_refuse_format "$partitionFour" "$dev" "it holds an existing ext filesystem');
+        $secondMkfs = strpos($part4, '/bin/busybox yes |"mkfs.${type}" "${partitionFour}"');
+        $this->assertIsInt($refuse);
+        $this->assertIsInt($secondMkfs);
+        $this->assertLessThan($secondMkfs, $refuse);
+    }
+
+    /**
+     * GitHub #1491: the superblock backup is verified before the disk is wiped, the
+     * restore is verified by reading the device back, and only pbx_firmware deletes
+     * the backup once Storage was re-adopted.
+     */
+    public function testSuperblockBackupAndRestoreAreVerified(): void
+    {
+        $part4 = file_get_contents(self::ROOTFS_SBIN . '/initial_storage_part_four');
+        $firmware = file_get_contents(self::ROOTFS_SBIN . '/pbx_firmware');
+
+        $this->assertIsString($part4);
+        $this->assertIsString($firmware);
+        $ownCode = preg_replace(
+            "/<<'MIKOPBX_PART4_SCRIPT_EOF'\n.*?\nMIKOPBX_PART4_SCRIPT_EOF\n/s",
+            '',
+            $firmware
+        );
+        $this->assertIsString($ownCode);
+
+        // Backup: absolute path, size, UUID and checksum, then abort before sgdisk -Z.
+        $this->assertStringContainsString('export FS_BACKUP_PART4=/tmp/fs-backup-part4.img', $ownCode);
+        $this->assertStringContainsString('if [ "$size" != "1048576" ]; then', $ownCode);
+        $this->assertStringContainsString('/sbin/blkid -p -o value -s UUID "$FS_BACKUP_PART4"', $ownCode);
+        $this->assertStringContainsString('export FS_BACKUP_PART4_MD5', $ownCode);
+        $this->assertStringNotContainsString('FS_BACKUP_PART4=fs-backup-part4.img', $ownCode);
+        $backup = strpos($ownCode, 'if ! backup_part4_superblock "$partitionFour" "$STORAGE_UUID"');
+        $wipe = strpos($ownCode, '/sbin/sgdisk -Z "$DISK"');
+        $this->assertIsInt($backup);
+        $this->assertIsInt($wipe);
+        $this->assertLessThan($wipe, $backup);
+        $this->assertStringContainsString('    7|8|9|10|11|12|13|14) part4Failed=1 ;;', $ownCode);
+        $this->assertStringContainsString('[ -n "$FS_BACKUP_PART4" ] && rm -f "$FS_BACKUP_PART4"', $ownCode);
+
+        // Restore: checksum, flush, read back; exit 13 and never delete the backup.
+        $this->assertStringContainsString('part4_restore_superblock() {', $part4);
+        $this->assertStringContainsString('/sbin/blockdev --flushbufs "$1"', $part4);
+        $this->assertStringContainsString(
+            'if [ "$(part4_first_mib_md5 "$1")" != "$part4BackupMd5" ]; then',
+            $part4
+        );
+        $this->assertStringContainsString('exit 13;', $part4);
+        // Legacy recreate: a verified backup that could not be restored stops before mkfs.
+        $this->assertStringContainsString(
+            'if ! part4_wait_for_node || ! part4_restore_superblock "$partitionFour"; then',
+            $part4
+        );
+        $this->assertStringNotContainsString('rm -rf "$FS_BACKUP_PART4"', $part4);
+        $this->assertStringNotContainsString('rm -f "$FS_BACKUP_PART4"', $part4);
+    }
+
+    /**
+     * GitHub #1491: on a single-disk system the image write stops at the Storage
+     * start when everything past it is zeros and the backup GPT, decided before
+     * the disk is wiped; the limit comes from head -c, never from dd count=.
+     */
+    public function testSingleDiskImageWriteStopsAtStorageStart(): void
+    {
+        $firmware = file_get_contents(self::ROOTFS_SBIN . '/pbx_firmware');
+
+        $this->assertIsString($firmware);
+        $this->assertStringContainsString('image_write_limit() {', $firmware);
+        $this->assertStringContainsString('zeroBytes=$((tailBytes - 33 * 512))', $firmware);
+        // Without sgdisk/gdisk the backup GPT stays broken after a short write and mkpart fails.
+        $this->assertStringContainsString(
+            'if ! /sbin/sgdisk --version > /dev/null 2>&1 && ! /sbin/gdisk --version > /dev/null 2>&1; then',
+            $firmware
+        );
+        $this->assertStringContainsString(
+            'image_write_limit "$img_file" "$((PART4_START * ${diskSectorSize:-512}))"',
+            $firmware
+        );
+        // pv after head: in front of gunzip it never finished once head closed the pipe (hung upgrade).
+        $this->assertStringContainsString(
+            '/bin/busybox gunzip < "${img_file}" | /bin/busybox head -c "$IMAGE_WRITE_LIMIT"',
+            $firmware
+        );
+        $this->assertStringContainsString('| LC_ALL=C /bin/pv -p -s "$IMAGE_WRITE_LIMIT" | dd of="$DISK"', $firmware);
+        $this->assertStringContainsString('resultPv="${pipeStatus[3]}"', $firmware);
+        $this->assertStringContainsString('[ "${pipeStatus[2]}" != "0" ] && resultPv="${pipeStatus[2]}"', $firmware);
+        $this->assertStringContainsString('[ "${pipeStatus[1]}" != "0" ] && resultPv="${pipeStatus[1]}"', $firmware);
+        $this->assertStringContainsString(
+            'if [ -n "$writtenBytes" ] && [ "$writtenBytes" != "$IMAGE_WRITE_LIMIT" ]; then',
+            $firmware
+        );
+        $this->assertDoesNotMatchRegularExpression('/dd of="\$DISK"[^\n]*count=/', $firmware);
+
+        $limit = strpos($firmware, 'image_write_limit "$img_file"');
+        $wipe = strpos($firmware, '/sbin/sgdisk -Z "$DISK"');
+        $this->assertIsInt($limit);
+        $this->assertIsInt($wipe);
+        $this->assertLessThan($wipe, $limit);
+    }
+
+    /**
+     * GitHub #1491: when Storage could not be re-adopted, the configuration is
+     * restored before the recovery shell and partition 3 is marked, and "update"
+     * then refuses to format partition 4 until Storage mounts again.
+     */
+    public function testFailedPreserveRestoresConfigAndBlocksFormatUntilStorageMounts(): void
+    {
+        $part4 = file_get_contents(self::ROOTFS_SBIN . '/initial_storage_part_four');
+        $firmware = file_get_contents(self::ROOTFS_SBIN . '/pbx_firmware');
+
+        $this->assertIsString($part4);
+        $this->assertIsString($firmware);
+
+        // pbx_firmware: one config-restore function, used by both paths; marker before the shell.
+        $this->assertStringContainsString('restore_cf_configuration() {', $firmware);
+        $this->assertSame(1, substr_count($firmware, '/bin/busybox cp -Rv /tmp/configbak/* /cf/conf/'));
+        $this->assertStringContainsString('restore_cf_configuration "${partition3Name}"', $firmware);
+        $this->assertStringContainsString('> /cf/storage-preserve-failed', $firmware);
+        $this->assertStringNotContainsString("Type 'exit' to abort firmware upgrade", $firmware);
+        $prepare = strpos($firmware, 'prepare_storage_recovery "$part4Result"');
+        $shell = strpos($firmware, "PS1='[recovery]# ' /bin/sh -i");
+        $this->assertIsInt($prepare);
+        $this->assertIsInt($shell);
+        $this->assertLessThan($shell, $prepare);
+
+        // part4: the marker blocks both mkfs paths of "update" and is cleared once Storage mounts.
+        $this->assertStringContainsString('PART4_FAILED_MARKER=/cf/storage-preserve-failed', $part4);
+        $this->assertStringContainsString('mount -o ro,noload "$part4CfPartition" /tmp/part4_cf_check', $part4);
+        $this->assertSame(2, substr_count($part4, '[ "$action" = "update" ] && part4_failed_marker_present'));
+        $firstGuard = strpos($part4, '[ "$action" = "update" ] && part4_failed_marker_present');
+        $firstMkfs = strpos($part4, '/sbin/mkfs.ext4 -qF "$partitionFour"');
+        $secondGuard = strrpos($part4, '[ "$action" = "update" ] && part4_failed_marker_present');
+        $secondMkfs = strpos($part4, '/bin/busybox yes |"mkfs.${type}" "${partitionFour}"');
+        $this->assertIsInt($firstGuard);
+        $this->assertIsInt($firstMkfs);
+        $this->assertIsInt($secondGuard);
+        $this->assertIsInt($secondMkfs);
+        $this->assertLessThan($firstMkfs, $firstGuard);
+        $this->assertLessThan($secondMkfs, $secondGuard);
+        $this->assertStringContainsString('rm -f "$PART4_FAILED_MARKER";', $part4);
+
+        // A missing partition 4 with the marker is refused before the partition table is touched.
+        $earlyRefusal = strpos($part4, 'is missing after a firmware update that could not preserve Storage');
+        $partitioning = strpos($part4, 'if [ "$PART4_PRESERVE" = "1" ] && [ -n "$PART4_START" ]; then');
+        $this->assertIsInt($earlyRefusal);
+        $this->assertIsInt($partitioning);
+        $this->assertLessThan($partitioning, $earlyRefusal);
+
+        // In preserve mode any non-zero part4 result is a failure, never a silent reboot.
+        $this->assertStringContainsString(
+            'if [ "$PART4_PRESERVE" = "1" ] && [ "$part4Result" != "0" ]; then',
+            $firmware
+        );
+        // The marker is written only when /cf really got mounted.
+        $this->assertStringContainsString("if ! /bin/busybox grep -q ' /cf ' /proc/mounts; then", $firmware);
+        $this->assertStringContainsString('elif restore_cf_configuration "$partition3"; then', $firmware);
+
+        // Storage.php: explains exit 14 and drops the marker once Storage on the system disk mounts.
+        $storage = file_get_contents(self::ROOTFS_SBIN . '/../../Storage.php');
+        $this->assertIsString($storage);
+        $this->assertStringContainsString(
+            "public const STORAGE_PRESERVE_FAILED_MARKER = '/cf/storage-preserve-failed';",
+            $storage
+        );
+        $this->assertStringContainsString('if ($part4Result === 14) {', $storage);
+        $this->assertStringContainsString('unlink(self::STORAGE_PRESERVE_FAILED_MARKER);', $storage);
+
+        // The marker survives a second update or a LiveCD reinstall until Storage is verified.
+        $this->assertStringContainsString(
+            '[ -f /cf/storage-preserve-failed ] && /bin/busybox cp -p /cf/storage-preserve-failed '
+            . '"$STORAGE_MARKER_SAVED"',
+            $firmware
+        );
+        $this->assertStringContainsString('carry_storage_preserve_marker /conf.recover', $firmware);
+        $this->assertStringContainsString(
+            'restore_cf_configuration "${partition3Name}" && carry_storage_preserve_marker /cf',
+            $firmware
+        );
+        // A partition 3 already mounted elsewhere (EBUSY for a second mount) is read where it is.
+        $this->assertStringContainsString("'$1 == d {print $2; exit}' /proc/mounts", $part4);
+        // Legacy recreate: a verified backup keeps the existing-partition mkfs guards in force.
+        $legacyExisted = strpos($part4, '[ -n "$FS_BACKUP_PART4_MD5" ] && part4KnownStorage=1;');
+        $this->assertStringContainsString('elif [ "$action" = "update" ] && [ "$part4KnownStorage" = "1" ]; then', $part4);
+        $this->assertStringContainsString('it held Storage before the update and does not mount', $part4);
+        $firstMkfs = strpos($part4, '/sbin/mkfs.ext4 -qF "$partitionFour"');
+        $this->assertIsInt($legacyExisted);
+        $this->assertIsInt($firstMkfs);
+        $this->assertLessThan($firstMkfs, $legacyExisted);
     }
 
     public function testFirmwareUpgradeSkipsSystemDiskPart4SetupForSeparateStorageDisk(): void
@@ -296,7 +520,7 @@ final class FirmwareUpgradeShellScriptsTest extends TestCase
 
         $this->assertStringContainsString('Reserve 1 MiB for GPT backup on $partition...', $firmware);
         $this->assertStringContainsString('Skipping GPT conversion: gdisk unavailable.', $firmware);
-        $this->assertStringContainsString('Backup part4 superblock: $FS_BACKUP_PART4 ($partitionFour)', $firmware);
+        $this->assertStringContainsString('Backup part4 superblock: $FS_BACKUP_PART4 ($partition)', $firmware);
         $this->assertStringContainsString('Part4 start saved: ${PART4_START}s (preserve ON)', $firmware);
         $this->assertStringNotContainsString('At the end of the 4th partition', $firmware);
         $this->assertStringNotContainsString('firmware image write will replace the partition table', $firmware);

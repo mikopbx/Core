@@ -55,6 +55,12 @@ use function MikoPBX\Common\Config\appPath;
 class Storage extends Injectable
 {
     /**
+     * Written by pbx_firmware when a single-disk update could not re-adopt Storage (#1491).
+     * While it exists, initial_storage_part_four "update" refuses to format partition 4.
+     */
+    public const STORAGE_PRESERVE_FAILED_MARKER = '/cf/storage-preserve-failed';
+
+    /**
      * Move read-only sounds to the storage.
      * This function assumes a storage disk is mounted.
      *
@@ -486,8 +492,23 @@ class Storage extends Injectable
             echo PHP_EOL . Util::translate('Update storage partition 4 on disk') . ': ' . $dev_disk . '...' . PHP_EOL;
             passthru(
                 'exec </dev/console >/dev/console 2>/dev/console; /sbin/initial_storage_part_four update '
-                . escapeshellarg($dev_disk)
+                . escapeshellarg($dev_disk),
+                $part4Result
             );
+            if ($part4Result === 14) {
+                // #1491: partition 4 holds an existing Storage that does not mount, or the last firmware
+                // update could not preserve it. It is not formatted automatically.
+                echo PHP_EOL . " - ERROR: Partition 4 on $dev_disk keeps existing Storage data and was NOT formatted."
+                    . PHP_EOL . " - Repair it from the backup superblock (see the messages above), or format it"
+                    . " on purpose with: /sbin/initial_storage_part_four create $dev_disk" . PHP_EOL;
+                SystemMessages::sysLogMsg(
+                    __CLASS__,
+                    "initial_storage_part_four update refused to format $dev_disk",
+                    LOG_ERR
+                );
+                sleep(5);
+                return false;
+            }
         }
 
         // Retry partition detection — kernel may need time to update device nodes after formatting
@@ -860,6 +881,22 @@ class Storage extends Injectable
                 && self::isLegacyUniqid($disk['uniqid']) && is_dir("$mount_point/mikopbx")) {
                 SystemMessages::sysLogMsg(__METHOD__, "Storage {$disk['id']}: uniqid {$disk['uniqid']} -> $uuid ($dev)", LOG_WARNING);
                 $this->saveDiskSettings(['uniqid' => $uuid], $disk['id']);
+            }
+
+            // Storage on the system disk mounts again after a firmware update failed to preserve it
+            // (#1491): drop the marker that keeps initial_storage_part_four from formatting partition 4.
+            if (
+                $resultMountCode === 0
+                && $cf_disk !== ''
+                && file_exists(self::STORAGE_PRESERVE_FAILED_MARKER)
+                && $dev === self::getDevPartName("/dev/$cf_disk", '4')
+            ) {
+                SystemMessages::sysLogMsg(
+                    __METHOD__,
+                    "Storage $dev mounts again, removing " . self::STORAGE_PRESERVE_FAILED_MARKER,
+                    LOG_WARNING
+                );
+                unlink(self::STORAGE_PRESERVE_FAILED_MARKER);
             }
         }
 

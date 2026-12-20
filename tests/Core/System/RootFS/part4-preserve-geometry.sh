@@ -27,6 +27,12 @@
 #   - Storage ending at 500115455 (current fresh install)
 #   - Storage ending at the last usable sector
 #   - ext4 larger than the partition -> must stop with exit 11
+#   - empty, short, missing or corrupt superblock backup -> exit 13, data recoverable (#1491)
+#   - image write stopped at the Storage start -> Storage header untouched, no backup needed (#1491)
+#   - legacy recreate: corrupt backup -> exit 13; primary superblock damaged before the update -> exit 14, no mkfs
+#   - next boot after a failed preserve -> no mkfs on the existing Storage (#1491)
+#   - first boot of a fresh image -> partition 4 is still created and formatted
+#   - same, but partition 3 carries the failed-preserve marker -> exit 14, no mkfs (#1491)
 #
 # #1418 delivery check: the same scenarios must also pass through the copy of
 # the script embedded in pbx_firmware, because during a real update that
@@ -101,9 +107,17 @@ reread() {
     sleep 1
 }
 
-# run_case <name> <original end sector> <extra ext4 blocks> <expected exit code> [script]
+# run_case <name> <original end sector> <extra ext4 blocks> <expected exit code> [script] [backup mode] [write mode]
+# backup mode: ok (default), empty, short, missing or corrupt; preclobbered damages
+# the primary superblock BEFORE the backup (pbx_firmware then has no UUID to check).
+# write mode: full (default) writes the whole image like before #1491; limited
+# lets pbx_firmware's image_write_limit stop the write at the Storage start, so
+# the restore must find the first MiB already intact and need no backup; legacy
+# writes the whole image without PART4_START (pbx_firmware could not capture it),
+# so partition 4 takes the legacy recreate path at 600 MiB.
 run_case() {
     local name=$1 origEnd=$2 extraBlocks=$3 expectRc=$4 script=${5:-/sbin/initial_storage_part_four}
+    local backupMode=${6:-ok} writeMode=${7:-full}
     local loop blocks rc newEnd marker
 
     rm -f "$DISK"
@@ -149,17 +163,52 @@ run_case() {
     export STORAGE_UUID
     STORAGE_UUID=$(/sbin/blkid -o value -s UUID "${loop}p4")
 
-    # pbx_firmware: back up the superblock, capture the start, wipe, write, sgdisk -e.
+    # pbx_firmware: back up the superblock (its own function), capture the start,
+    # wipe, write, sgdisk -e. A damaged backup must stop part4 with exit 13 (#1491).
     cd /tmp || exit 1
-    export FS_BACKUP_PART4=fs-backup-part4.img
-    dd if="${loop}p4" of="$FS_BACKUP_PART4" bs=1M count=1 2>/dev/null
+    local backupUuid="$STORAGE_UUID"
+    if [ "$backupMode" = "preclobbered" ]; then
+        dd if=/dev/zero of="${loop}p4" bs=1024 seek=1 count=1 conv=fsync 2>/dev/null
+        /sbin/blockdev --flushbufs "${loop}p4"
+        backupUuid=''
+    fi
+    if ! backup_part4_superblock "${loop}p4" "$backupUuid" > /tmp/backup.log 2>&1; then
+        echo "FAIL $name: backup_part4_superblock rejected a healthy Storage"
+        sed 's/^/    | /' /tmp/backup.log
+        FAILED=1
+    fi
+    case "$backupMode" in
+        empty) : > "$FS_BACKUP_PART4" ;;
+        short) truncate -s 4096 "$FS_BACKUP_PART4" ;;
+        missing) rm -f "$FS_BACKUP_PART4" ;;
+        corrupt) printf 'X' | dd of="$FS_BACKUP_PART4" bs=1 seek=1100 conv=notrunc 2>/dev/null ;;
+    esac
     export PART4_PRESERVE=1
     export PART4_START
     PART4_START=$(/sbin/parted -s "$loop" unit s print | awk '$1=="4"{gsub(/s/,"",$2); print $2}')
+    if [ "$writeMode" = "legacy" ]; then
+        PART4_PRESERVE=0
+        PART4_START=''
+    fi
+    IMAGE_WRITE_LIMIT=''
+    if [ "$writeMode" = "limited" ]; then
+        image_write_limit "$IMG" $((PART4_START * 512)) >> /tmp/backup.log 2>&1
+        if [ -z "$IMAGE_WRITE_LIMIT" ]; then
+            echo "FAIL $name: image_write_limit refused to stop the write at ${PART4_START}s"
+            sed 's/^/    | /' /tmp/backup.log
+            FAILED=1
+        fi
+    fi
     /sbin/sgdisk -Z "$loop" >/dev/null 2>&1
-    write_image "$loop"
+    if [ -n "$IMAGE_WRITE_LIMIT" ]; then
+        /bin/busybox gunzip -c "$IMG" | /bin/busybox head -c "$IMAGE_WRITE_LIMIT" | dd of="$loop" bs=4M 2>/dev/null
+    else
+        write_image "$loop"
+    fi
     reread "$loop"
     /sbin/sgdisk -e "$loop" >/dev/null 2>&1
+    # sgdisk re-registers the partitions with new minor numbers: refresh the nodes.
+    reread "$loop"
 
     # The repository keeps rootfs scripts without the exec bit; the build sets it.
     /bin/sh "$script" update "$loop" > /tmp/part4.log 2>&1
@@ -167,13 +216,23 @@ run_case() {
 
     reread "$loop"
     newEnd=$(/sbin/parted -s "$loop" unit s print 2>/dev/null | awk '$1=="4"{gsub(/s/,"",$3); print $3}')
+    # Exit 13 leaves the data in place: it must come back from the backup superblock.
+    if [ "$rc" = "13" ] || [ "$rc" = "14" ]; then
+        /sbin/e2fsck -fy -b 32768 -B 4096 "${loop}p4" >/dev/null 2>&1
+    fi
     marker=''
     if mount "${loop}p4" "$MNT" 2>/dev/null; then
         marker=$(cat "$MNT/marker" 2>/dev/null)
         umount "$MNT"
     fi
 
-    if [ "$rc" = "$expectRc" ] && { [ "$expectRc" != "0" ] || [ "$marker" = "storage-1417" ]; }; then
+    # A limited write must leave the Storage header alone: no restore write at all.
+    if [ "$writeMode" = "limited" ] && ! grep -q 'already matches the superblock backup' /tmp/part4.log; then
+        echo "FAIL $name: the first MiB of Storage changed although the write stopped at the Storage start"
+        sed 's/^/    | /' /tmp/part4.log
+        FAILED=1
+    fi
+    if [ "$rc" = "$expectRc" ] && { [ "$expectRc" = "11" ] || [ "$marker" = "storage-1417" ]; }; then
         echo "PASS $name: end ${origEnd} -> ${newEnd}, exit $rc"
     else
         echo "FAIL $name: end ${origEnd} -> ${newEnd}, exit $rc (expected $expectRc), marker '${marker}'"
@@ -184,6 +243,140 @@ run_case() {
     umount /sbin/blockdev
     losetup -d "$loop"
     rm -f "$DISK" "$FS_BACKUP_PART4"
+}
+
+# attach_disk: fresh sparse disk with the firmware image written on it; prints the loop.
+attach_disk() {
+    local loop
+    rm -f "$DISK"
+    truncate -s $((DISK_SECTORS * 512)) "$DISK"
+    loop=$(losetup -fP --show "$DISK")
+    if [ -z "$loop" ] || [ ! -b "$loop" ]; then
+        [ -n "$loop" ] && losetup -d "$loop" 2>/dev/null
+        rm -f "$DISK"
+        return 1
+    fi
+    install_udev_standin "${loop#/dev/}"
+    write_image "$loop"
+    /sbin/sgdisk -e "$loop" >/dev/null 2>&1
+    echo fix | /sbin/parted "$loop" print ---pretend-input-tty >/dev/null 2>&1
+    echo "$loop"
+}
+
+detach_disk() {
+    umount /sbin/blockdev
+    losetup -d "$1"
+    rm -f "$DISK"
+}
+
+# GitHub #1491: after a failed preserve, the next boot runs "update" WITHOUT the
+# preserve environment on a Storage whose first MiB is the image's last MiB.
+# It must never mkfs: fsck -p does not fall back to a backup superblock, so the
+# script refuses (exit 14) and the data is still recoverable from that backup.
+run_clobbered_superblock_boot_case() {
+    local name=$1 script=${2:-/sbin/initial_storage_part_four}
+    local loop rc marker
+    if ! loop=$(attach_disk); then
+        echo "FAIL $name: could not attach $DISK to a loop device"
+        FAILED=1
+        return
+    fi
+    /sbin/parted -s --align none "$loop" "mkpart primary ext4 ${START}s 100%" 2>/dev/null
+    reread "$loop"
+    /sbin/mke2fs -q -F -t ext4 -b 4096 "${loop}p4"
+    mkdir -p "$MNT"
+    mount "${loop}p4" "$MNT" && echo "storage-1491" > "$MNT/marker" && umount "$MNT"
+    /bin/busybox gunzip -c "$IMG" | tail -c 1048576 | dd of="${loop}p4" bs=1M count=1 conv=fsync 2>/dev/null
+    /sbin/blockdev --flushbufs "${loop}p4"
+
+    (unset PART4_PRESERVE PART4_START FS_BACKUP_PART4 FS_BACKUP_PART4_MD5 STORAGE_UUID
+     /bin/sh "$script" update "$loop") > /tmp/part4.log 2>&1
+    rc=$?
+    reread "$loop"
+    /sbin/e2fsck -fy -b 32768 -B 4096 "${loop}p4" >/dev/null 2>&1
+    marker=''
+    if mount "${loop}p4" "$MNT" 2>/dev/null; then
+        marker=$(cat "$MNT/marker" 2>/dev/null)
+        umount "$MNT"
+    fi
+    if [ "$rc" = "14" ] && [ "$marker" = "storage-1491" ]; then
+        echo "PASS $name: exit $rc, Storage data kept"
+    else
+        echo "FAIL $name: exit $rc (expected 14), marker '${marker}' (Storage reformatted?)"
+        sed 's/^/    | /' /tmp/part4.log
+        FAILED=1
+    fi
+    detach_disk "$loop"
+}
+
+# First boot of a freshly written image: partition 4 does not exist yet and is
+# created by "update" (check-update-pbx). It must still be formatted, even when an
+# old ext4 from a previous installation is left at the same offset.
+# With "marked", pbx_firmware left /cf/storage-preserve-failed on partition 3
+# after a failed preserve (exit 12: partition 4 could not be recreated): then
+# "update" must refuse to format (exit 14) and the old data must stay recoverable.
+run_fresh_image_boot_case() {
+    local name=$1 script=${2:-/sbin/initial_storage_part_four} mode=${3:-plain}
+    local loop rc marker expectRc=0
+    if ! loop=$(attach_disk); then
+        echo "FAIL $name: could not attach $DISK to a loop device"
+        FAILED=1
+        return
+    fi
+    /sbin/parted -s --align none "$loop" "mkpart primary ext4 ${START}s 100%" 2>/dev/null
+    reread "$loop"
+    /sbin/mke2fs -q -F -t ext4 -b 4096 "${loop}p4"
+    mkdir -p "$MNT"
+    mount "${loop}p4" "$MNT" && echo "old-install" > "$MNT/marker" && umount "$MNT"
+    /sbin/parted -s "$loop" rm 4 2>/dev/null
+    /bin/busybox gunzip -c "$IMG" | tail -c 1048576 | dd of="$loop" bs=1M seek=600 count=1 conv=fsync 2>/dev/null
+    reread "$loop"
+    if [ "$mode" = "marked" ]; then
+        expectRc=14
+        if mount "${loop}p3" "$MNT" 2>/dev/null; then
+            printf 'code=12\n' > "$MNT/storage-preserve-failed"
+            umount "$MNT"
+        else
+            echo "FAIL $name: could not mount ${loop}p3 to place the marker"
+            FAILED=1
+        fi
+    fi
+
+    (unset PART4_PRESERVE PART4_START FS_BACKUP_PART4 FS_BACKUP_PART4_MD5 STORAGE_UUID
+     /bin/sh "$script" update "$loop") > /tmp/part4.log 2>&1
+    rc=$?
+    reread "$loop"
+    marker='unmounted'
+    if [ "$expectRc" = "14" ]; then
+        # The legacy recreate may end partition 4 short of the old filesystem, so
+        # check the data through the original Storage offset, not the new table.
+        local dataLoop
+        dataLoop=$(losetup -f --show -o $((START * 512)) "$DISK")
+        /sbin/e2fsck -fy -b 32768 -B 4096 "$dataLoop" >> /tmp/part4.log 2>&1
+        if mount "$dataLoop" "$MNT" 2>/dev/null; then
+            marker=$(cat "$MNT/marker" 2>/dev/null)
+            umount "$MNT"
+        fi
+        losetup -d "$dataLoop"
+    elif mount "${loop}p4" "$MNT" 2>/dev/null; then
+        marker=$(cat "$MNT/marker" 2>/dev/null)
+        umount "$MNT"
+    fi
+    # The refusal must come before any partition table change.
+    if [ "$expectRc" = "14" ] && /sbin/parted -s "$loop" print 2>/dev/null | awk '$1=="4"' | grep -q .; then
+        echo "FAIL $name: partition 4 was created although the marker refused the update"
+        FAILED=1
+    fi
+    if [ "$expectRc" = "14" ] && [ "$rc" = "14" ] && [ "$marker" = "old-install" ]; then
+        echo "PASS $name: exit 14, Storage data kept"
+    elif [ "$expectRc" = "0" ] && [ "$rc" = "0" ] && [ -z "$marker" ]; then
+        echo "PASS $name: exit 0, new Storage formatted"
+    else
+        echo "FAIL $name: exit $rc (expected $expectRc), marker '${marker}'"
+        sed 's/^/    | /' /tmp/part4.log
+        FAILED=1
+    fi
+    detach_disk "$loop"
 }
 
 # The container /dev only has the loop nodes Docker copied at start; loop devices
@@ -206,11 +399,31 @@ else
     FAILED=1
 fi
 
+# Take the superblock backup with pbx_firmware's own function, not a copy of it.
+echo_info() { echo "  - $*"; }
+echo_error() { echo "ERROR: $*" >&2; }
+eval "$(sed -n '/^backup_part4_superblock() {$/,/^}$/p;/^image_write_limit() {$/,/^}$/p' /test/pbx_firmware)"
+if ! declare -F backup_part4_superblock >/dev/null || ! declare -F image_write_limit >/dev/null; then
+    echo "FAIL backup_part4_superblock or image_write_limit not found in pbx_firmware"
+    exit 1
+fi
+
 run_case "old-installer-layout" 500117503 0 0
 run_case "fresh-install-layout" 500115455 0 0
 run_case "end-at-last-usable" 500118158 0 0
 run_case "ext4-larger-than-partition" 500118158 300 11
 run_case "embedded-old-installer-layout" 500117503 0 0 "$EMBEDDED"
 run_case "embedded-ext4-larger-than-partition" 500118158 300 11 "$EMBEDDED"
+run_case "empty-superblock-backup" 500118158 0 13 "$EMBEDDED" empty
+run_case "short-superblock-backup" 500118158 0 13 "$EMBEDDED" short
+run_case "missing-superblock-backup" 500118158 0 13 "$EMBEDDED" missing
+run_case "corrupt-superblock-backup" 500118158 0 13 "$EMBEDDED" corrupt
+run_case "limited-write-old-installer-layout" 500117503 0 0 "$EMBEDDED" ok limited
+run_case "limited-write-without-backup" 500118158 0 0 "$EMBEDDED" missing limited
+run_case "legacy-recreate-corrupt-backup" 500117503 0 13 "$EMBEDDED" corrupt legacy
+run_case "legacy-recreate-damaged-superblock" 500117503 0 14 "$EMBEDDED" preclobbered legacy
+run_clobbered_superblock_boot_case "boot-after-failed-preserve-keeps-storage"
+run_fresh_image_boot_case "fresh-image-boot-formats-part4"
+run_fresh_image_boot_case "boot-after-missing-part4-with-marker-keeps-storage" /sbin/initial_storage_part_four marked
 
 exit "$FAILED"

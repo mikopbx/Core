@@ -32,6 +32,147 @@ fi
 command -v echo_info  >/dev/null 2>&1 || echo_info()  { echo "  - $*"; }
 command -v echo_error >/dev/null 2>&1 || echo_error() { echo "ERROR: $*" >&2; }
 
+# Succeeds when $1 still carries an ext2/3/4 filesystem: through the primary
+# superblock or, if that one is damaged, through the first backup superblock for
+# any ext block size. A firmware image write on a single-disk system can clobber
+# just the first MiB of Storage (GitHub #1491); the backup superblocks and all
+# data survive and e2fsck can rebuild the primary from them. Sets
+# part4BackupSuperblock to the "superblock:blocksize" pair found, for the repair
+# hint. Without dumpe2fs it cannot tell and assumes Storage is there: callers only
+# use it on a partition 4 that existed before, which must not be formatted blind.
+part4BackupSuperblock='32768:4096'
+part4_has_ext_filesystem() {
+    case "$(/sbin/blkid -p -o value -s TYPE "$1" 2>/dev/null)" in
+        ext2|ext3|ext4)
+            # The primary superblock is readable: take the backup location from its block size.
+            case "$(/sbin/dumpe2fs -h "$1" 2>/dev/null | /bin/busybox awk -F: '/^Block size:/ {gsub(/ /, "", $2); print $2}')" in
+                1024) part4BackupSuperblock='8193:1024' ;;
+                2048) part4BackupSuperblock='16384:2048' ;;
+            esac
+            return 0
+            ;;
+    esac
+    if [ ! -x /sbin/dumpe2fs ]; then
+        echo_error "dumpe2fs is unavailable: cannot look for backup ext4 superblocks on $1; treating it as Storage."
+        return 0
+    fi
+    # dumpe2fs prints a valid backup superblock but exits 1 when the clobbered
+    # group descriptors keep it from reading the journal, so test its output.
+    for part4Superblock in 32768:4096 16384:2048 8193:1024; do
+        if /sbin/dumpe2fs -h -o "superblock=${part4Superblock%%:*}" \
+            -o "blocksize=${part4Superblock##*:}" "$1" 2> /dev/null \
+            | /bin/busybox grep -q '^Filesystem magic number: *0xEF53$'; then
+            part4BackupSuperblock="$part4Superblock"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Prints the md5 of the first MiB of $1 (a device or a file).
+part4_first_mib_md5() {
+    dd if="$1" bs=1M count=1 2>/dev/null | /bin/busybox md5sum | /bin/busybox cut -d ' ' -f 1
+}
+
+# Writes the first MiB of Storage saved by pbx_firmware back to $1 and reads it
+# back from the device (GitHub #1491). pbx_firmware exports the copy's path in
+# FS_BACKUP_PART4 and its md5 in FS_BACKUP_PART4_MD5. Skips the write when $1
+# already holds exactly the saved bytes. Returns 1 when the copy is missing,
+# short or damaged, or the bytes did not land; the copy is never deleted here.
+part4_restore_superblock() {
+    if [ -n "$FS_BACKUP_PART4_MD5" ] && [ "$(part4_first_mib_md5 "$1")" = "$FS_BACKUP_PART4_MD5" ]; then
+        echo_info "Preserve: first MiB of $1 already matches the superblock backup."
+        return 0
+    fi
+    if [ -z "$FS_BACKUP_PART4" ] || [ ! -f "$FS_BACKUP_PART4" ]; then
+        echo_error "Superblock backup '${FS_BACKUP_PART4}' is missing."
+        return 1
+    fi
+    part4BackupSize=$(/bin/busybox wc -c < "$FS_BACKUP_PART4" 2>/dev/null | /bin/busybox tr -d ' ')
+    if [ "$part4BackupSize" != "1048576" ]; then
+        echo_error "Superblock backup $FS_BACKUP_PART4 is ${part4BackupSize:-0} bytes, expected 1048576."
+        return 1
+    fi
+    part4BackupMd5=$(part4_first_mib_md5 "$FS_BACKUP_PART4")
+    if [ -n "$FS_BACKUP_PART4_MD5" ] && [ "$part4BackupMd5" != "$FS_BACKUP_PART4_MD5" ]; then
+        echo_error "Superblock backup $FS_BACKUP_PART4 md5 $part4BackupMd5 != saved md5 $FS_BACKUP_PART4_MD5."
+        return 1
+    fi
+    if ! dd if="$FS_BACKUP_PART4" of="$1" bs=1M count=1 > /dev/null 2>&1; then
+        echo_error "Superblock restore: dd to $1 failed."
+        return 1
+    fi
+    sync
+    # Drop the cached copy so the read-back below comes from the disk.
+    /sbin/blockdev --flushbufs "$1" > /dev/null 2>&1
+    if [ "$(part4_first_mib_md5 "$1")" != "$part4BackupMd5" ]; then
+        echo_error "Superblock restore: first MiB read back from $1 differs from the backup."
+        return 1
+    fi
+    echo_info "Preserve: superblock restored to $1 and verified (md5 $part4BackupMd5)."
+    return 0
+}
+
+# Written to the configuration partition by pbx_firmware when a single-disk
+# update could not re-adopt Storage (GitHub #1491). Partition 4 may then be
+# missing or carry no readable superblock while its data is intact, so "update"
+# must not format it until Storage mounts again or "create" is run on purpose.
+PART4_FAILED_MARKER=/cf/storage-preserve-failed
+
+# Succeeds when the marker exists. Early at boot (check-update-pbx) /cf is not
+# mounted yet: look at partition 3 of the disk read-only instead.
+part4_failed_marker_present() {
+    if /bin/busybox grep -q ' /cf ' /proc/mounts 2>/dev/null; then
+        [ -f "$PART4_FAILED_MARKER" ]
+        return
+    fi
+    part4CfPartition=$(/bin/lsblk -r "$dev" -p -o NAME,TYPE | /bin/busybox grep "part$" | /bin/busybox cut -d ' ' -f 1 | /bin/busybox grep "3$" | /bin/busybox sort -u)
+    [ -b "$part4CfPartition" ] || return 1
+    # Already mounted somewhere else: read the marker there.
+    part4CfMount=$(/bin/busybox awk -v d="$part4CfPartition" '$1 == d {print $2; exit}' /proc/mounts 2>/dev/null)
+    if [ -n "$part4CfMount" ]; then
+        [ -f "$part4CfMount/${PART4_FAILED_MARKER##*/}" ]
+        return
+    fi
+    mkdir -p /tmp/part4_cf_check
+    if ! mount -o ro,noload "$part4CfPartition" /tmp/part4_cf_check > /dev/null 2>&1; then
+        rmdir /tmp/part4_cf_check 2>/dev/null
+        # Failing closed here would stop every first boot of a fresh image whose
+        # partition 3 does not mount yet; say so loudly instead.
+        echo_error "Cannot read $part4CfPartition to look for $PART4_FAILED_MARKER; assuming there is none."
+        return 1
+    fi
+    [ -f "/tmp/part4_cf_check/${PART4_FAILED_MARKER##*/}" ]
+    part4MarkerResult=$?
+    umount /tmp/part4_cf_check
+    rmdir /tmp/part4_cf_check 2>/dev/null
+    return "$part4MarkerResult"
+}
+
+# Refuse to format partition 4 ($1 on disk $2); $3 says why. Exit 14 leaves the
+# data for manual recovery.
+part4_refuse_format() {
+    echo_error "Partition 4 ($1): $3; refusing to format it."
+    echo_error "Repair it from the backup superblock: e2fsck -b ${part4BackupSuperblock%%:*} -B ${part4BackupSuperblock##*:} $1"
+    echo_error "To discard the data and format it anyway: /sbin/initial_storage_part_four create $2"
+    exit 14
+}
+
+# Waits up to 15 s for the node of partition 4 on $dev to appear after a table
+# change and sets partitionFour to it (empty when it never shows up).
+part4_wait_for_node() {
+    partitionFour='';
+    part4NodeTry=1;
+    while [ "$part4NodeTry" -le 15 ]; do
+      /sbin/blockdev --rereadpt "${dev}" > /dev/null 2>&1;
+      partitionFour=$(/bin/lsblk -r "$dev" -p -o NAME,TYPE | /bin/busybox grep "part$" | /bin/busybox cut -d ' ' -f 1 | /bin/busybox grep "4$" | /bin/busybox sort -u);
+      [ -b "$partitionFour" ] && return 0;
+      part4NodeTry=$((part4NodeTry + 1));
+      sleep 1;
+    done
+    return 1
+}
+
 # Check whether the script has been run with the "create" argument; if not, exit with status code 6
 action="$1"
 if [ "$action" != "create" ] && [ "$action" != "update" ]; then
@@ -81,6 +222,25 @@ if /sbin/parted -s "${dev}" print 2> /dev/null | /bin/busybox awk '{$1=$1; print
 else
   partitionFour=''
 fi
+# Whether partition 4 existed before this run. Only such a partition can hold
+# Storage data; a partition 4 created below (first boot of a freshly written
+# image) is formatted as before.
+part4Existed=0
+[ -n "$partitionFour" ] && part4Existed=1
+# Set by the legacy recreate below when a verified superblock backup proves that
+# partition 4 held Storage before the image write: never format it then.
+part4KnownStorage=0
+
+# After a failed single-disk update partition 4 may be missing while its data is
+# intact (GitHub #1491). Recreating it here at 600 MiB could miss the original
+# start; stop before touching the partition table.
+if [ "$action" = "update" ] && [ "$PART4_PRESERVE" != "1" ] && [ "$part4Existed" = "0" ] \
+    && part4_failed_marker_present; then
+    echo_error "Partition 4 on $dev is missing after a firmware update that could not preserve Storage ($PART4_FAILED_MARKER); not creating or formatting it."
+    echo_error "Recreate it at the original start (see $PART4_FAILED_MARKER, part4_start) and repair it from the backup superblock."
+    echo_error "To discard the data and create a new Storage: /sbin/initial_storage_part_four create $dev"
+    exit 14
+fi
 
 # Create MBR backup for rollback on failure (needed for legacy MBR disks)
 mbrBackupFile=/tmp/mbr_backup.bin;
@@ -92,9 +252,11 @@ if [ "$PART4_PRESERVE" = "1" ] && [ -n "$PART4_START" ]; then
     # Single-disk update: recreate partition 4 at the captured ORIGINAL offset.
     # The firmware image is 601 MiB and lays down partitions 1,2,3,5 (a 1 MiB
     # BIOS-boot part 5 at 599-600 MiB); partition slot 4 is left free for Storage,
-    # which starts at 600 MiB. The image's trailing MiB (600-601 MiB) overwrites
-    # ONLY the first MiB of Storage (the ext4 superblock, restored below) — all
-    # data beyond 601 MiB survives the dd untouched. So recreate part 4 at its
+    # which starts at 600 MiB. The image's trailing MiB (600-601 MiB: zeros and the
+    # backup GPT) would overwrite ONLY the first MiB of Storage (the ext4
+    # superblock, restored below); pbx_firmware stops the write at the Storage
+    # start when it can (GitHub #1491), and all data beyond 601 MiB survives the
+    # dd untouched either way. So recreate part 4 at its
     # real start so the existing ext4 filesystem lines up exactly. --align none is
     # mandatory: --align optimal would snap the start to a different sector and
     # corrupt the mapping. The rm below is defensive — should the image ever ship
@@ -143,32 +305,23 @@ if [ "$PART4_PRESERVE" = "1" ] && [ -n "$PART4_START" ]; then
         echo_error "Refusing to continue — Storage data left intact for manual recovery. Aborting.";
         exit 12;
     fi
-    # Re-adopt the ext4 superblock captured by pbx_firmware. The image's trailing
-    # MiB clobbered the on-disk superblock, so this restore is LOAD-BEARING. Wait
-    # for the recreated partition node to publish BEFORE writing, and keep the only
-    # backup copy until the restore has demonstrably hit a real block device — a
-    # premature dd to a not-yet-ready node followed by rm would destroy the sole
-    # means of recovery.
-    if [ -f "$FS_BACKUP_PART4" ]; then
-      partitionFour='';
-      restoreTry=1;
-      while [ "$restoreTry" -le 15 ]; do
-        /sbin/blockdev --rereadpt "${dev}" > /dev/null 2>&1;
-        partitionFour=$(/bin/lsblk -r "$dev" -p -o NAME,TYPE | /bin/busybox grep "part$" | /bin/busybox cut -d ' ' -f 1 | /bin/busybox grep "4$" | /bin/busybox sort -u);
-        [ -b "$partitionFour" ] && break;
-        restoreTry=$((restoreTry + 1));
-        sleep 1;
-      done
-      if [ -b "$partitionFour" ]; then
-        if dd if="$FS_BACKUP_PART4" of="$partitionFour" bs=1M count=1 >/dev/null 2>&1; then
-          rm -rf "$FS_BACKUP_PART4";
-        else
-          echo_error "Preserve mode: superblock restore dd to $partitionFour failed; keeping $FS_BACKUP_PART4 for recovery.";
-        fi
-      else
-        echo_error "Preserve mode: partition 4 node did not appear after mkpart; superblock NOT restored, keeping $FS_BACKUP_PART4.";
-      fi
-    fi;
+    # Re-adopt the ext4 superblock captured by pbx_firmware. A full image write
+    # clobbers the on-disk superblock, so this restore is LOAD-BEARING. Wait
+    # for the recreated partition node to publish BEFORE writing. A missing, short
+    # or damaged backup, or bytes that did not land, stop the update with exit 13
+    # (GitHub #1491); the backup is kept for the recovery shell and pbx_firmware
+    # deletes it only after Storage was verified.
+    if ! part4_wait_for_node; then
+      rm -f "$mbrBackupFile";
+      echo_error "Preserve mode: partition 4 node did not appear after mkpart; superblock NOT restored, keeping $FS_BACKUP_PART4.";
+      exit 13;
+    fi
+    if ! part4_restore_superblock "$partitionFour"; then
+      rm -f "$mbrBackupFile";
+      echo_error "Preserve mode: Storage superblock NOT restored to $partitionFour; data beyond the first MiB is intact.";
+      echo_error "Refusing to continue. Repair: e2fsck -b 32768 -B 4096 $partitionFour";
+      exit 13;
+    fi
 elif [ -n "$partitionFour" ]; then
     # The fourth partition already exists, format it and resize
     echo_info "Formatting and resizing the existing fourth partition ${partitionFour}..."
@@ -189,10 +342,19 @@ elif [ "$count" -eq 3 ] || [ "$count" -eq 4 ]; then
     # The new partition is primary, has ext4 filesystem, starts from 600MiB, and occupies the rest of the disk.
     /sbin/parted --script --align optimal "${dev}" 'mkpart primary ext4 600MiB 100%';
     resultParted=$?;
-    if [ -f "$FS_BACKUP_PART4" ]; then
-      partitionFour=$(/bin/lsblk -r "$dev" -p -o NAME,TYPE | grep "part$" | /bin/busybox cut -d ' ' -f 1 | /bin/busybox grep "4$");
-      dd if="$FS_BACKUP_PART4" of="$partitionFour" bs=1M count=1 >/dev/null 2>&1;
-      rm -rf "$FS_BACKUP_PART4";
+    if [ -n "$FS_BACKUP_PART4" ]; then
+      if ! part4_wait_for_node || ! part4_restore_superblock "$partitionFour"; then
+        echo_error "Superblock NOT restored to partition 4 '${partitionFour}'; keeping $FS_BACKUP_PART4.";
+        # A verified backup means this partition held Storage: the mkfs below
+        # would destroy it (GitHub #1491).
+        if [ -n "$FS_BACKUP_PART4_MD5" ]; then
+          rm -f "$mbrBackupFile";
+          exit 13;
+        fi
+      fi
+      # A verified backup means partition 4 held Storage before the image write,
+      # even if its primary superblock was already damaged then (GitHub #1491).
+      [ -n "$FS_BACKUP_PART4_MD5" ] && part4KnownStorage=1;
     fi;
     echo_info "Correcting the gap between the main table and the first used sector";
     echo -e "x\nj\nm\nw\nY\n" | /sbin/gdisk "$dev" >> "$logFile" 2>&1;
@@ -292,7 +454,20 @@ if [ "$resultParted" = "0" ];then
             ;;
         esac
         echo_info "Preserve: ext4 on $partitionFour, skip mkfs.";
+    elif [ "$action" = "update" ] && [ "$part4Existed" = "1" ] \
+        && [ "$fsType" != "ext2" ] && [ "$fsType" != "ext4" ] \
+        && part4_has_ext_filesystem "$partitionFour"; then
+        # lsblk saw no ext filesystem, but the primary or a backup superblock is
+        # there: existing Storage, not an empty partition. Never mkfs it here
+        # (GitHub #1491); the mount below repairs or refuses it.
+        echo_info "Partition 4 ($partitionFour) holds an existing ext filesystem, skip mkfs.";
+    elif [ "$action" = "update" ] && [ "$part4KnownStorage" = "1" ]; then
+        echo_info "Partition 4 ($partitionFour) held Storage before the update (verified backup), skip mkfs.";
     elif [ "$action" = "create" ] || { [ "$fsType" != "ext2" ] && [ "$fsType" != "ext4" ]; }; then
+        if [ "$action" = "update" ] && part4_failed_marker_present; then
+            part4_refuse_format "$partitionFour" "$dev" \
+                "the last firmware update could not preserve Storage ($PART4_FAILED_MARKER)";
+        fi
         echo_info "start mkfs.ext4 $partitionFour...";
         /sbin/mkfs.ext4 -qF "$partitionFour"
         echo_info "result $?...";
@@ -318,6 +493,11 @@ if [ "$resultParted" = "0" ];then
         echo_info "start check ${partitionFour}...";
         /sbin/fsck.ext4 -p "$partitionFour" 2> /dev/null > /dev/null;
         echo_info "result $?...";
+        # The type read before fsck is empty when the primary superblock is
+        # damaged (GitHub #1491); fsck -p does not fall back to a backup one,
+        # but read the type again in case fsck fixed it.
+        type=$(/sbin/blkid -p -o value -s TYPE "${partitionFour}" 2>/dev/null);
+        [ -z "$type" ] && type='ext4';
         mount -t "$type" "${partitionFour}" "$tmp_dir" 2> /dev/null > /dev/null;
         mountResult=$?;
     fi;
@@ -329,6 +509,21 @@ if [ "$resultParted" = "0" ];then
         echo_error "Refusing to reformat — Storage data left intact for manual recovery. Aborting.";
         rm -rf "$tmp_dir";
         exit 8;
+    fi;
+
+    if [ "$mountResult" != "0" ] && [ "$action" = "update" ] && [ "$part4Existed" = "1" ] \
+        && part4_has_ext_filesystem "$partitionFour"; then
+        rm -rf "$tmp_dir";
+        part4_refuse_format "$partitionFour" "$dev" "it holds an existing ext filesystem that does not mount";
+    fi;
+    if [ "$mountResult" != "0" ] && [ "$action" = "update" ] && [ "$part4KnownStorage" = "1" ]; then
+        rm -rf "$tmp_dir";
+        part4_refuse_format "$partitionFour" "$dev" "it held Storage before the update and does not mount";
+    fi;
+    if [ "$mountResult" != "0" ] && [ "$action" = "update" ] && part4_failed_marker_present; then
+        rm -rf "$tmp_dir";
+        part4_refuse_format "$partitionFour" "$dev" \
+            "the last firmware update could not preserve Storage ($PART4_FAILED_MARKER)";
     fi;
 
     if [ "$mountResult" != "0" ]; then
@@ -367,6 +562,8 @@ if [ "$resultParted" = "0" ];then
     fi;
 
     if [ "$mountResult" = "0" ]; then
+        # Storage mounts again (repaired, or formatted by "create" on purpose).
+        rm -f "$PART4_FAILED_MARKER";
         # Delete the temporary directory
         rm -rf /tmp/test_mnt;
         echo_info "Check filesystem on ${partitionFour}";
