@@ -24,6 +24,9 @@
 > [🇷🇺 Русская версия](README.ru.md)
 
 ## What's MikoPBX?
+<p align="center">
+  <video src="https://github.com/user-attachments/assets/9bb2caf3-6aec-4fda-8cb2-92bd347c528e" width="800" controls></video>
+</p>
 
 MikoPBX is an open-source PBX system with a modern web interface for managing [Asterisk](https://www.asterisk.org/). It ships as a compact Linux distribution with all necessary services pre-configured — Asterisk, Nginx, PHP-FPM, Redis, Fail2Ban, and more. You can write any module you can think of and distribute it to your users through the built-in marketplace.
 
