@@ -267,8 +267,9 @@ class Fail2BanConf extends SystemConfigClass
         }
         $max_size    = 10;
         $log_dir     = Directories::getDir(Directories::CORE_LOGS_DIR) . '/fail2ban/';
+        // "set logtarget" with an unchanged path is a no-op in fail2ban, so the server kept writing to the
+        // renamed fail2ban.log.0 after every rotation. "flushlogs" closes and reopens the log file.
         $text_config = $log_dir . "fail2ban.log {
-    nocreate
     nocopytruncate
     compress
     delaycompress
@@ -278,7 +279,7 @@ class Fail2BanConf extends SystemConfigClass
     missingok
     noolddir
     postrotate
-        $fail2banPath set logtarget {$log_dir}fail2ban.log > /dev/null 2> /dev/null
+        $fail2banPath flushlogs > /dev/null 2> /dev/null
     endscript
     create 640 www www
 }";
