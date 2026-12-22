@@ -909,17 +909,17 @@ class TestWafBodyScanBypasses:
 
     @staticmethod
     def _reached_app(response):
-        # POST system:ping has no route: only the REST router's notFound envelope proves PHP answered.
+        # ping is GET-only: only the REST controller's 405 envelope proves PHP answered (#1495).
         try:
             messages = response.json()['messages']['error']
         except (ValueError, KeyError, TypeError):
             return False
-        return response.status_code == 404 and 'Endpoint not found' in messages
+        return response.status_code == 405 and "Method 'ping' is not allowed with HTTP POST" in messages
 
     @pytest.fixture(autouse=True)
     def _body_scan_active(self, api_client):
         # The scan is off for localhost clients and the relaxed preset; TestWafBodyScanMethods
-        # still fails hard there, these cases only skip. Any answer but the router's 404 fails.
+        # still fails hard there, these cases only skip. Any answer but the controller's 405 fails.
         probe = self._send(api_client, 'POST', 'application/json', b'{"a":"../x"}')
         if self._blocked(probe):
             return
@@ -928,7 +928,7 @@ class TestWafBodyScanBypasses:
         pytest.skip(f'WAF body scan inactive (probe passed with {probe.status_code})')
 
     def _assert_passes_like_clean(self, api_client, method, content_type, data, clean):
-        """The router answers both the clean body and the payload: the WAF let the payload through."""
+        """The controller answers both the clean body and the payload: the WAF let the payload through."""
         baseline = self._send(api_client, method, content_type, clean)
         assert self._reached_app(baseline), f'{baseline.status_code} {baseline.text[:200]}'
         response = self._send(api_client, method, content_type, data)
