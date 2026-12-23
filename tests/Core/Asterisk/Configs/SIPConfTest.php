@@ -61,9 +61,13 @@ class SIPConfTest extends AbstractUnitTest
 
             // acl.conf is written after pjsip.conf and before the restart; a directory makes that write fail
             mkdir($aclConf);
+            $this->assertDirectoryExists($aclConf, 'without this failure reload() restarts Asterisk');
             set_error_handler(static fn(int $no, string $msg) => throw new \ErrorException($msg));
-            SIPConf::reload();
-            restore_error_handler();
+            try {
+                SIPConf::reload();
+            } finally {
+                restore_error_handler();
+            }
             $this->assertTrue((new SIPConf())->needAsteriskRestart(), 'failed between pjsip.conf and the restart');
 
             (new SIPConf())->generateConfig();
