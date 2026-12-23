@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b104f04960c017d13d508da6796a4500",
+    "content-hash": "8c1b4e5eda723a2c3d13a0de5df96835",
     "packages": [
         {
             "name": "aego/oauth2-yandex",
@@ -1460,21 +1460,21 @@
         },
         {
             "name": "php-mime-mail-parser/php-mime-mail-parser",
-            "version": "10.0.0",
+            "version": "11.0.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/php-mime-mail-parser/php-mime-mail-parser.git",
-                "reference": "c5bd139a18a8643ff2ba408fdab2093b7fb7544e"
+                "reference": "6197d7d9fe90a23917e1f0dacc923b6615dc73fb"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/php-mime-mail-parser/php-mime-mail-parser/zipball/c5bd139a18a8643ff2ba408fdab2093b7fb7544e",
-                "reference": "c5bd139a18a8643ff2ba408fdab2093b7fb7544e",
+                "url": "https://api.github.com/repos/php-mime-mail-parser/php-mime-mail-parser/zipball/6197d7d9fe90a23917e1f0dacc923b6615dc73fb",
+                "reference": "6197d7d9fe90a23917e1f0dacc923b6615dc73fb",
                 "shasum": ""
             },
             "require": {
                 "ext-mailparse": "*",
-                "php": "^8.2"
+                "php": "^8.3"
             },
             "replace": {
                 "exorus/php-mime-mail-parser": "*",
@@ -1527,7 +1527,7 @@
                     "role": "Developer"
                 }
             ],
-            "description": "A fully tested email parser for PHP 8.2+ (mailparse extension wrapper).",
+            "description": "A fully tested email parser for PHP 8.3+ (mailparse extension wrapper).",
             "homepage": "https://github.com/php-mime-mail-parser/php-mime-mail-parser",
             "keywords": [
                 "MimeMailParser",
@@ -1539,9 +1539,9 @@
             ],
             "support": {
                 "issues": "https://github.com/php-mime-mail-parser/php-mime-mail-parser/issues",
-                "source": "https://github.com/php-mime-mail-parser/php-mime-mail-parser/tree/10.0.0"
+                "source": "https://github.com/php-mime-mail-parser/php-mime-mail-parser/tree/11.0.0"
             },
-            "time": "2026-04-22T13:23:50+00:00"
+            "time": "2026-12-08T14:57:45+00:00"
         },
         {
             "name": "php-school/cli-menu",
