@@ -336,7 +336,8 @@ class MusicOnHoldConf extends AsteriskConfigClass
             'conditions' => 'category = :category:',
             'bind' => ['category' => SoundFiles::CATEGORY_MOH],
         ]);
-        foreach ($mohRecords as $record) {
+        // #1503: read all rows before the first write, see CodecSync::applyDefaultCodecSet()
+        foreach (iterator_to_array($mohRecords, false) as $record) {
             if (empty($record->path) || !file_exists($record->path)) {
                 SystemMessages::sysLogMsg(
                     static::class,
