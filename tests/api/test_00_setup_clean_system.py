@@ -34,15 +34,23 @@ import requests
 from conftest import wait_for_worker_idle
 
 
-def old_token_revoked(url, headers, timeout=300):
-    """True once the pre-reset token gets 401: the reset revokes sessions as its first step (#1235)."""
+def old_token_revoked_after_reboot(url, headers, timeout=300):
+    """
+    True once the station went down and then answered 401 to the pre-reset token.
+
+    A 401 alone only proves that the reset started: it revokes sessions first (#1235) and reboots last.
+    """
+    went_down = False
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
-            if requests.get(url, headers=headers, timeout=10, verify=False).status_code == 401:
+            status = requests.get(url, headers=headers, timeout=10, verify=False).status_code
+            if went_down and status == 401:
                 return True
+        except requests.exceptions.ConnectionError:
+            went_down = True
         except requests.exceptions.RequestException:
-            pass  # the station may be rebooting
+            pass  # a slow answer is not a reboot
         time.sleep(2)
     return False
 
@@ -178,15 +186,15 @@ class Test00SystemReset:
             lost_answer = f"HTTP {response.status_code}" if response.status_code in (502, 504) else None
 
         if lost_answer:
-            print(f"\n⚠️  No answer to the reset request ({lost_answer}), checking that the reset started")
-            if not old_token_revoked(f"{api_client.base_url}/general-settings", headers):
+            print(f"\n⚠️  No answer to the reset request ({lost_answer}), waiting for the reboot")
+            if not old_token_revoked_after_reboot(f"{api_client.base_url}/general-settings", headers):
                 # Not an assert: pytest would print the token
-                pytest.fail(f"System reset did not start: {lost_answer}, no 401 for the old token")
+                pytest.fail(f"System reset not confirmed: {lost_answer}, no reboot or the old token still works")
         else:
             assert response.ok and response.json().get('result') is True, \
                 f"System reset failed: HTTP {response.status_code} {response.text[:500]}"
 
-        print("\n✅ SYSTEM RESET STARTED, the system will restart automatically (~2-5 minutes)")
+        print("\n✅ SYSTEM RESET EXECUTED")
 
     @pytest.mark.order(3)
     @pytest.mark.skipif(
