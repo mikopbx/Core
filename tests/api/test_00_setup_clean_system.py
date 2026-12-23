@@ -34,24 +34,19 @@ import requests
 from conftest import wait_for_worker_idle
 
 
-def old_token_revoked_after_reboot(url, headers, timeout=300):
-    """
-    True once the station went down and then answered 401 to the pre-reset token.
-
-    A 401 alone only proves that the reset started: it revokes sessions first (#1235) and reboots last.
-    """
-    went_down = False
+def rebooted_since(client, started, timeout=480):
+    """True once PID 1 of the station is younger than `started`: the reset reboots as its last step."""
+    age_command = "echo $(( $(cut -d. -f1 /proc/uptime) - $(cut -d' ' -f22 /proc/1/stat) / 100 ))"
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
-            status = requests.get(url, headers=headers, timeout=10, verify=False).status_code
-            if went_down and status == 401:
+            client.authenticate()
+            answer = client.post('system:executeBashCommand', {'command': age_command})
+            if int(answer['data']['output']) < time.time() - started:
                 return True
-        except requests.exceptions.ConnectionError:
-            went_down = True
-        except requests.exceptions.RequestException:
-            pass  # a slow answer is not a reboot
-        time.sleep(2)
+        except (requests.exceptions.RequestException, RuntimeError, KeyError, ValueError) as e:
+            print(f"      Not ready yet: {type(e).__name__}")
+        time.sleep(5)
     return False
 
 
@@ -176,6 +171,7 @@ class Test00SystemReset:
 
         # #1499: one bare POST. The client and its session re-send requests, and a reset must not be repeated.
         headers = {'Authorization': f'Bearer {api_client.access_token}'}
+        started = time.time()
         try:
             response = requests.post(f"{api_client.base_url}/system:restoreDefault", json={},
                                      headers=headers, timeout=180, verify=False)
@@ -187,9 +183,13 @@ class Test00SystemReset:
 
         if lost_answer:
             print(f"\n⚠️  No answer to the reset request ({lost_answer}), waiting for the reboot")
-            if not old_token_revoked_after_reboot(f"{api_client.base_url}/general-settings", headers):
-                # Not an assert: pytest would print the token
-                pytest.fail(f"System reset not confirmed: {lost_answer}, no reboot or the old token still works")
+            # The old token gets 401 at the start of the reset (#1235), so only the reboot proves its end
+            if not rebooted_since(api_client, started):
+                pytest.fail(f"System reset not confirmed: {lost_answer}, the station did not reboot")
+            status = requests.get(f"{api_client.base_url}/general-settings", headers=headers,
+                                  timeout=30, verify=False).status_code
+            if status != 401:
+                pytest.fail(f"The station rebooted without a reset: the old token gets HTTP {status}")
         else:
             assert response.ok and response.json().get('result') is True, \
                 f"System reset failed: HTTP {response.status_code} {response.text[:500]}"
