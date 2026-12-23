@@ -842,6 +842,12 @@ class AssetProvider implements ServiceProviderInterface
      */
     private function makeFirewallAssets(string $action): void
     {
+        // FirewallAPI.withLockoutConfirm opens a Fomantic modal on both pages (#1505)
+        if (in_array($action, ['index', 'modify'], true)) {
+            $this->semanticCollectionCSS->addCss('css/vendor/semantic/modal.min.css', true);
+            $this->semanticCollectionJS->addJs('js/vendor/semantic/modal.min.js', true);
+        }
+
         if ($action === 'index') {
             // Add general Firewall styles
             $this->headerCollectionCSS
