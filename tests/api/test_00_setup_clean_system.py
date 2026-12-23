@@ -271,51 +271,31 @@ class Test00SystemReset:
         print("STEP 4: Verifying system is empty")
         print("=" * 70)
 
-        try:
-            response = api_client.get('system:getDeleteStatistics')
+        # First, so that leftover data does not leave the rest of the suite with rate limiting on
+        response = api_client.patch('general-settings', {'settings': {'PBXRateLimitEnabled': '0'}})
+        assert response.get('result') is True, \
+            f"Could not disable rate limiting after reset: {response.get('messages')}"
+        assert wait_for_worker_idle(api_client, timeout=180, min_wait=10), \
+            "WorkerModelsEvents did not become idle after system reset"
 
-            if response.get('result'):
-                data = response['data']
+        response = api_client.get('system:getDeleteStatistics')
+        assert response.get('result') is True, f"No statistics after reset: {response.get('messages')}"
+        # Directory sizes are not zero even for empty directories; firewall rules are checked below
+        ignored = ('callRecordingsSize', 'backupsSize', 'firewallRules')
+        leftovers = {k: v for k, v in response['data'].items() if v and k not in ignored}
+        assert not leftovers, f"Data left after the reset: {leftovers}"
 
-                # Check key metrics
-                total_items = sum(
-                    v for k, v in data.items()
-                    if isinstance(v, int) and k not in ['callRecordingsSize', 'backupsSize']
-                )
+        # #1273: the reset stores the default "all networks" filters again. Rows without an id are not stored.
+        response = api_client.get('firewall')
+        assert response.get('result') is True, f"No firewall rules after reset: {response.get('messages')}"
+        filters = sorted((rule['permit'], rule['newer_block_ip'], rule['local_network'],
+                          all(category['action'] for category in rule['rules'].values()))
+                         for rule in response['data']['items'] if rule.get('id'))
+        assert filters == [('0.0.0.0/0', False, False, True), ('::/0', False, False, True)], \
+            f"Firewall is not default after the reset (network, newer_block_ip, local, all allowed): {filters}"
 
-                print(f"\n📊 Post-Reset System State:")
-                print(f"   Total items: {total_items}")
-
-                if total_items == 0:
-                    print("\n✅ VERIFICATION SUCCESSFUL")
-                    print("   System has been completely reset to factory defaults")
-
-                    try:
-                        response = api_client.patch(
-                            'general-settings',
-                            {'settings': {'PBXRateLimitEnabled': '0'}}
-                        )
-                        if response.get('result'):
-                            print("✓ Rate limiting disabled after system reset")
-                            time.sleep(3)
-                        else:
-                            print(
-                                "⚠️  Could not disable rate limiting after reset: "
-                                f"{response.get('messages', {})}"
-                            )
-                    except Exception as e:
-                        print(f"⚠️  Failed to disable rate limiting after reset: {e}")
-
-                    assert wait_for_worker_idle(api_client, timeout=180, min_wait=10), \
-                        "WorkerModelsEvents did not become idle after system reset"
-                else:
-                    print("\n⚠️  WARNING: Some items remain:")
-                    for key, value in data.items():
-                        if isinstance(value, int) and value > 0:
-                            print(f"     - {key}: {value}")
-
-        except Exception as e:
-            print(f"\n⚠️  Could not verify: {str(e)[:100]}")
+        print("\n✅ VERIFICATION SUCCESSFUL")
+        print("   System has been completely reset to factory defaults")
 
 
 class Test00SystemResetDocumentation:
