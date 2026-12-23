@@ -1301,15 +1301,16 @@ class Network extends Injectable
         }
 
         $commands = file(self::CUSTOM_ROUTES_STATE_FILE, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        // Unlink before running the commands: a parallel DHCP renew may record new routes meanwhile
+        unlink(self::CUSTOM_ROUTES_STATE_FILE);
         if (empty($commands)) {
-            unlink(self::CUSTOM_ROUTES_STATE_FILE);
             return;
         }
 
         $delCommands = [];
         foreach ($commands as $addCommand) {
             // Convert "ip route replace ..." to "ip route del ..."
-            // Convert "ip -6 route add ..." to "ip -6 route del ..."
+            // Convert "ip -6 route replace ..." to "ip -6 route del ..."
             // Legacy: "route add -net ..." to "route del -net ..."
             $delCommand = preg_replace('/ replace /', ' del ', $addCommand, 1);
             $delCommand = preg_replace('/ add /', ' del ', $delCommand, 1);
@@ -1320,8 +1321,6 @@ class Network extends Injectable
             SystemMessages::sysLogMsg(__METHOD__, 'Removing ' . count($delCommands) . ' previously applied static routes');
             Processes::mwExecCommands($delCommands, $out, 'static-routes-remove');
         }
-
-        unlink(self::CUSTOM_ROUTES_STATE_FILE);
     }
 
     /**
@@ -1367,8 +1366,9 @@ class Network extends Injectable
 
                 if ($isIpv6) {
                     // IPv6 route using modern 'ip' command
-                    // Command format: ip -6 route add 2001:db8:1::/64 via 2001:db8::1 dev eth0
-                    $command = "$ip -6 route add " . escapeshellarg("$network/$subnet") .
+                    // Command format: ip -6 route replace 2001:db8:1::/64 via 2001:db8::1 dev eth0
+                    // 'replace' is idempotent: a repeated 'add' fails with "File exists" on DHCP renew
+                    $command = "$ip -6 route replace " . escapeshellarg("$network/$subnet") .
                                " via " . escapeshellarg($gateway);
 
                     if (!empty($iface)) {
@@ -1410,16 +1410,40 @@ class Network extends Injectable
         Processes::mwExec($command, $legacy_commands);
         $arr_commands = array_merge($arr_commands, $legacy_commands);
 
-        // Execute all route commands
-        if (count($arr_commands) > 0) {
-            Processes::mwExecCommands($arr_commands, $out, 'static-routes');
+        self::applyRouteCommands($arr_commands, self::CUSTOM_ROUTES_STATE_FILE);
+    }
+
+    /**
+     * Execute route commands and record the successful ones in the state file.
+     *
+     * Commands already in the file are kept: a DHCP renew applies the routes of one interface only,
+     * and a route missing from the file can no longer be removed from the kernel.
+     *
+     * @param string[] $commands Route commands to execute
+     * @param string $stateFile File with the commands to undo on next reload
+     * @return void
+     */
+    private static function applyRouteCommands(array $commands, string $stateFile): void
+    {
+        $applied = [];
+        foreach ($commands as $command) {
+            $exitCode = Processes::mwExec($command, $out);
+            if ($exitCode === 0) {
+                $applied[] = $command;
+                continue;
+            }
+            SystemMessages::sysLogMsg(
+                __METHOD__,
+                "Static route command failed (exit code $exitCode): $command: " . implode(' ', $out),
+                LOG_ERR
+            );
         }
 
-        // Save applied commands to state file for cleanup on next reload
-        if (count($arr_commands) > 0) {
-            file_put_contents(self::CUSTOM_ROUTES_STATE_FILE, implode("\n", $arr_commands) . "\n");
-        } elseif (file_exists(self::CUSTOM_ROUTES_STATE_FILE)) {
-            unlink(self::CUSTOM_ROUTES_STATE_FILE);
+        // No file_exists() check: a parallel reload may remove the file in between
+        $recorded = @file($stateFile, FILE_IGNORE_NEW_LINES) ?: [];
+        $new = array_diff(array_unique($applied), $recorded);
+        if (count($new) > 0) {
+            file_put_contents($stateFile, implode("\n", $new) . "\n", FILE_APPEND | LOCK_EX);
         }
     }
 
