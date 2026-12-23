@@ -31,10 +31,31 @@ import os
 import time
 import pytest
 import requests
-from conftest import MikoPBXClient, wait_for_worker_idle
-from config import get_config
+from conftest import wait_for_worker_idle
 
-config = get_config()
+
+def reset_and_rebooted_since(client, started, old_headers, timeout=480):
+    """
+    True once PID 1 of the station is younger than `started` and the pre-reset token gets 401.
+
+    The 401 comes at the start of the reset (#1235), the reboot is its last step.
+    """
+    age_command = "echo $(( $(cut -d. -f1 /proc/uptime) - $(cut -d' ' -f22 /proc/1/stat) / 100 ))"
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            client.authenticate()
+            answer = client.post('system:executeBashCommand', {'command': age_command})
+            if 0 <= int(answer['data']['output']) < time.monotonic() - started:
+                status = requests.get(f"{client.base_url}/general-settings", headers=old_headers,
+                                      timeout=30, verify=False).status_code
+                if status == 401:
+                    return True
+                print(f"      Rebooted, but the old token gets HTTP {status}")
+        except (requests.exceptions.RequestException, RuntimeError, KeyError, ValueError) as e:
+            print(f"      Not ready yet: {type(e).__name__}")
+        time.sleep(5)
+    return False
 
 
 class Test00SystemReset:
@@ -153,34 +174,32 @@ class Test00SystemReset:
         print("\n⏳ Executing in 3 seconds...")
         time.sleep(3)
 
+        assert wait_for_worker_idle(api_client, timeout=240), \
+            "WorkerModelsEvents did not become idle before system reset"
+
+        # #1499: one bare POST. The client and its session re-send requests, and a reset must not be repeated.
+        headers = {'Authorization': f'Bearer {api_client.access_token}'}
+        started = time.monotonic()
         try:
-            response = api_client.post('system:restoreDefault', {})
+            response = requests.post(f"{api_client.base_url}/system:restoreDefault", json={},
+                                     headers=headers, timeout=180, verify=False)
+        except requests.exceptions.RequestException as e:
+            lost_answer = type(e).__name__
+        else:
+            # Gateway errors: nginx lost the worker's answer
+            lost_answer = f"HTTP {response.status_code}" if response.status_code in (502, 504) else None
 
-            if response.get('result'):
-                print("\n✅ DELETE ALL OPERATION INITIATED")
-                print("=" * 70)
-                print("The system is now:")
-                print("  ✓ Deleting all data")
-                print("  ✓ Resetting to factory defaults")
-                print("  ✓ Will restart automatically (~2-5 minutes)")
-                print("=" * 70)
+        if lost_answer:
+            print(f"\n⚠️  No answer to the reset request ({lost_answer}), waiting for the reboot")
+            # A login during the reset writes a new JWT secret, and the lock can abort the reset (#1503)
+            time.sleep(60)
+            if not reset_and_rebooted_since(api_client, started, headers):
+                pytest.fail(f"System reset not confirmed: {lost_answer}, no reboot or the old token still works")
+        else:
+            assert response.ok and response.json().get('result') is True, \
+                f"System reset failed: HTTP {response.status_code} {response.text[:500]}"
 
-                # Save info that reset was successful
-                self.reset_successful = True
-            else:
-                print(f"\n❌ DELETE ALL OPERATION FAILED")
-                print(f"Response: {response}")
-                pytest.fail("System reset failed")
-
-        except Exception as e:
-            # If we get connection error, it might mean system is already restarting
-            error_msg = str(e)
-            if 'Connection' in error_msg or 'timeout' in error_msg.lower():
-                print(f"\n⚠️  Connection lost - system may be restarting already")
-                print(f"   Error: {error_msg[:100]}")
-            else:
-                print(f"\n❌ Error executing reset: {error_msg[:200]}")
-                raise
+        print("\n✅ SYSTEM RESET EXECUTED")
 
     @pytest.mark.order(3)
     @pytest.mark.skipif(
@@ -217,9 +236,8 @@ class Test00SystemReset:
             print(f"  [{elapsed}s] Attempt {attempt}: Checking if system is back online...")
 
             try:
-                # Try to create new client and authenticate
-                test_client = MikoPBXClient(config.api_url, config.api_username, config.api_password)
-                test_client.authenticate()
+                # The reset revoked the session of the shared client: log it in again
+                api_client.authenticate()
 
                 # If we got here, system is back!
                 print(f"\n✅ SYSTEM IS BACK ONLINE")
