@@ -22,6 +22,7 @@ namespace MikoPBX\Tests\Core\Asterisk\Configs;
 use MikoPBX\Common\Models\Sip;
 use MikoPBX\Common\Providers\RedisClientProvider;
 use MikoPBX\Core\Asterisk\Configs\SIPConf;
+use MikoPBX\Core\System\Directories;
 use MikoPBX\Tests\Unit\AbstractUnitTest;
 
 class SIPConfTest extends AbstractUnitTest
@@ -31,6 +32,49 @@ class SIPConfTest extends AbstractUnitTest
         $conf = new SIPConf();
         $conf->needAsteriskRestart();
         $this->assertTrue(true);
+    }
+
+    /**
+     * Issue #1449: a failure after the topology changed must not mark it as applied,
+     * otherwise the next cycle skips the required Asterisk restart.
+     */
+    public function testFailedCycleKeepsRestartPending(): void
+    {
+        $hashFile = Directories::getDir(Directories::CORE_VAR_ETC_DIR) . '/topology_hash';
+        $aclConf  = Directories::getDir(Directories::AST_ETC_DIR) . '/acl.conf';
+        $oldHash  = (string)file_get_contents($hashFile);
+        rename($aclConf, "$aclConf.bak");
+        try {
+            file_put_contents($hashFile, 'stale');
+            $failing = new class extends SIPConf {
+                public function generatePeersPj(): string
+                {
+                    throw new \RuntimeException('database is locked');
+                }
+            };
+            try {
+                $failing->generateConfig();
+                $this->fail('generation must throw');
+            } catch (\RuntimeException) {
+                $this->assertTrue((new SIPConf())->needAsteriskRestart(), 'failed before pjsip.conf was saved');
+            }
+
+            // acl.conf is written after pjsip.conf and before the restart; a directory makes that write fail
+            mkdir($aclConf);
+            set_error_handler(static fn(int $no, string $msg) => throw new \ErrorException($msg));
+            SIPConf::reload();
+            restore_error_handler();
+            $this->assertTrue((new SIPConf())->needAsteriskRestart(), 'failed between pjsip.conf and the restart');
+
+            (new SIPConf())->generateConfig();
+            $this->assertFalse((new SIPConf())->needAsteriskRestart(), 'boot generation marks it applied');
+        } finally {
+            if (is_dir($aclConf)) {
+                rmdir($aclConf);
+            }
+            rename("$aclConf.bak", $aclConf);
+            file_put_contents($hashFile, $oldHash);
+        }
     }
 
     /**

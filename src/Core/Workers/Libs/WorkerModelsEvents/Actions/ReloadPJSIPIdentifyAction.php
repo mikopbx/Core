@@ -24,8 +24,8 @@ use Throwable;
  * If the topology hash is dirty (admin recently changed extipaddr, SIP
  * port, timezone, etc.) we SKIP the entire regeneration and defer to the
  * normal WorkerModelsEvents pipeline. Reason: `SIPConf::generateConfig()`
- * unconditionally overwrites the persisted topology hash from inside
- * `generateGeneralPj()`, so running it here would silently clear the
+ * overwrites the persisted topology hash once pjsip.conf is saved
+ * (only `SIPConf::reload()` defers that), so running it here would silently clear the
  * dirty marker — the next `ReloadPJSIPAction` from WorkerModelsEvents
  * would see matching hashes, skip `safeRestart()`, and the operator's
  * topology change would be lost. The DNS resolver's job is to keep the
