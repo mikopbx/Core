@@ -183,8 +183,9 @@ class RestoreDefaultSettingsAction extends Injectable
         ]);
 
         // Delete module records from database
+        // #1503: here and below, read all rows before the first write, see CodecSync::applyDefaultCodecSet()
         $records = PbxExtensionModules::find();
-        foreach ($records as $record) {
+        foreach (iterator_to_array($records, false) as $record) {
             if (! $record->delete()) {
                 $res->messages[] = $record->getMessages();
                 $res->success    = false;
@@ -451,7 +452,7 @@ class RestoreDefaultSettingsAction extends Injectable
         ];
         foreach ($preCleaning as $class => $columns) {
             $records = call_user_func([$class, 'find']);
-            foreach ($records as $record) {
+            foreach (iterator_to_array($records, false) as $record) {
                 foreach ($columns as $column) {
                     $record->$column = '';
                 }
@@ -508,15 +509,22 @@ class RestoreDefaultSettingsAction extends Injectable
                     if ($count > 0) {
                         SystemMessages::sysLogMsg(__METHOD__, "Found {$count} records in {$key}, starting deletion...", LOG_INFO);
 
-                        if (!$records->delete()) {
+                        // #1503: not $records->delete(): after a lock error it leaves its transaction open,
+                        // and every later write of the reset is lost.
+                        $deleted = 0;
+                        foreach (iterator_to_array($records, false) as $record) {
+                            if ($record->delete()) {
+                                $deleted++;
+                                continue;
+                            }
                             // If deletion fails, add error messages to the result object
-                            $errorMsg = "Failed to delete from {$key}: " . implode(', ', $records->getMessages());
+                            $errorMsg = "Failed to delete from {$key}: " . implode(', ', $record->getMessages());
                             SystemMessages::sysLogMsg(__METHOD__, $errorMsg, LOG_ERR);
                             $res->messages[] = $errorMsg;
                             $res->success = false;
-                        } else {
-                            SystemMessages::sysLogMsg(__METHOD__, "Successfully deleted {$count} records from {$key}", LOG_INFO);
                         }
+                        $logMsg = "Deleted {$deleted} of {$count} records from {$key}";
+                        SystemMessages::sysLogMsg(__METHOD__, $logMsg, LOG_INFO);
                     } else {
                         SystemMessages::sysLogMsg(__METHOD__, "No records found in {$key}, skipping", LOG_INFO);
                     }
@@ -612,7 +620,7 @@ class RestoreDefaultSettingsAction extends Injectable
             ];
             $records = SoundFiles::find($parameters);
 
-            foreach ($records as $record) {
+            foreach (iterator_to_array($records, false) as $record) {
                 try {
                     // Delete file from disk if it exists and is within storage path
                     if (stripos($record->path, $storagePath) !== false && file_exists($record->path)) {

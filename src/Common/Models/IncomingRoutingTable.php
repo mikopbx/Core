@@ -130,7 +130,8 @@ class IncomingRoutingTable extends ModelsBase
     public static function resetDefaultRoute(): IncomingRoutingTable
     {
         $defaultRule = self::find('priority=9999');
-        foreach ($defaultRule as $rule) {
+        // #1503: read all rows before the first write, see CodecSync::applyDefaultCodecSet()
+        foreach (iterator_to_array($defaultRule, false) as $rule) {
             $rule->delete();
         }
         $defaultRule = self::findFirstById(1);
