@@ -53,7 +53,7 @@ class Network extends Injectable
     /**
      * State file that stores previously applied route commands for cleanup on reload.
      */
-    private const CUSTOM_ROUTES_STATE_FILE = '/tmp/mikopbx_custom_routes.state';
+    private const CUSTOM_ROUTES_STATE_FILE = '/var/etc/custom_routes.state';
 
     /**
      * Retrieves the names of all PCI network interfaces.
@@ -1443,7 +1443,12 @@ class Network extends Injectable
         $recorded = @file($stateFile, FILE_IGNORE_NEW_LINES) ?: [];
         $new = array_diff(array_unique($applied), $recorded);
         if (count($new) > 0) {
-            file_put_contents($stateFile, implode("\n", $new) . "\n", FILE_APPEND | LOCK_EX);
+            $previousMask = umask(0077);
+            try {
+                file_put_contents($stateFile, implode("\n", $new) . "\n", FILE_APPEND | LOCK_EX);
+            } finally {
+                umask($previousMask);
+            }
         }
     }
 

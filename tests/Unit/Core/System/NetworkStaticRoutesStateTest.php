@@ -89,6 +89,19 @@ final class NetworkStaticRoutesStateTest extends TestCase
         self::assertSame(self::FAILING . "\n", file_get_contents($this->stateFile));
     }
 
+    public function testStateFileModeDoesNotDependOnUmask(): void
+    {
+        $previousMask = umask(0);
+        try {
+            $this->apply([self::ETH0]);
+            self::assertSame(0, umask());
+        } finally {
+            umask($previousMask);
+        }
+
+        self::assertSame(0600, fileperms($this->stateFile) & 0777);
+    }
+
     public function testNoStateFileWhenNothingWasApplied(): void
     {
         $this->apply([self::FAILING]);
