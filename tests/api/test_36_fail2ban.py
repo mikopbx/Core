@@ -137,6 +137,15 @@ class TestFail2Ban:
 class TestFail2BanEdgeCases:
     """Edge cases for fail2ban settings"""
 
+    @pytest.fixture(scope='class', autouse=True)
+    def restore_settings(self, api_client):
+        """Put the settings back: a low maxretry left here gets a bridge runner banned later (#1252)"""
+        original = api_client.get('fail2ban')
+        assert_api_success(original, "Failed to get current settings")
+        yield
+        restored = api_client.put('fail2ban', original['data'])
+        assert_api_success(restored, "Failed to restore the fail2ban settings")
+
     def test_01_validate_maxretry_range(self, api_client):
         """Test validation - maxretry should be 1-100"""
         # Get current settings
