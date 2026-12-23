@@ -29,11 +29,9 @@ MikoPBX is an open-source PBX system with a modern web interface for managing [A
 
 Install MikoPBX on premise, in a virtual machine, in a Docker or LXC container, or on any major cloud provider (AWS, Google Cloud, Azure, etc.)
 
-<p align="center">
-    <a href="https://www.mikopbx.com">
-        <img src="https://github.com/mikopbx/assets/raw/master/img/screenshots/ExtensionsList.png"/>
-    </a>
-</p>
+
+https://github.com/user-attachments/assets/354ed68d-ba4b-4901-8d85-c635dda26e4a
+
 
 The system has an easy and convenient web interface with call recording, conference calls, voicemail, call transfers and pickup, call queues, IVR menus, inbound and outbound call rules, holidays and night-time call switcher, custom call-flow programming, and a marketplace with paid and free extensions. All core business functionality is free forever!
 
