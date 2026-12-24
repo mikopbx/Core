@@ -706,13 +706,13 @@ SH;
     /**
      * Executes multiple commands sequentially.
      *
-     * @param array $arrCmds The array of commands to execute.
+     * @param iterable<string> $arrCmds Commands to execute; a generator is read one command at a time.
      * @param array|null $out Reference to array for output.
      * @param string $logname The log file name.
      * @param array|null $failed Reference to array for commands with a non-zero exit code.
      */
     public static function mwExecCommands(
-        array $arrCmds,
+        iterable $arrCmds,
         ?array &$out = [],
         string $logname = '',
         ?array &$failed = []
