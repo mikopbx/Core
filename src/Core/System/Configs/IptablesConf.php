@@ -306,7 +306,11 @@ class IptablesConf extends Injectable
             $option = ' -w ' . (int)$this->lockWaitLeft;
             $start  = hrtime(true);
             yield preg_replace('/^\S*ip6?tables\b/', '$0' . $option, $command);
-            $this->lockWaitLeft = max(0.0, $this->lockWaitLeft - $this->phaseElapsed($start));
+            $elapsed = $this->phaseElapsed($start);
+            // A command runs for milliseconds: only a wait may use up the budget, not a long rule list
+            if ($elapsed > 0.1) {
+                $this->lockWaitLeft = max(0.0, $this->lockWaitLeft - $elapsed);
+            }
         }
     }
 
