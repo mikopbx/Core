@@ -228,10 +228,15 @@ class WorkerModelsEvents extends WorkerBase
      * @param string $action The action to invoke.
      * @param array $parameters The parameters for the action.
      * @param int $priority The priority of the job.
+     * @param int $delay Seconds before the job becomes visible to the worker.
      * @return void
      */
-    public static function invokeAction(string $action, array $parameters = [], int $priority = 0): void
-    {
+    public static function invokeAction(
+        string $action,
+        array $parameters = [],
+        int $priority = 0,
+        int $delay = PheanstalkPublisherInterface::DEFAULT_DELAY
+    ): void {
         $di = Di::getDefault();
         if (!$di) {
             return;
@@ -242,7 +247,7 @@ class WorkerModelsEvents extends WorkerBase
         // Prepare the job data
         $jobData = json_encode(['source' => BeanstalkConnectionModelsProvider::SOURCE_INVOKE_ACTION, 'action' => $action, 'parameters' => $parameters, 'model' => '']);
         // Publish the job to the Beanstalk queue
-        $queue->publish($jobData, self::class, $priority, PheanstalkPublisherInterface::DEFAULT_DELAY, 3600);
+        $queue->publish($jobData, self::class, $priority, $delay, 3600);
     }
 
     /**

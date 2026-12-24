@@ -113,16 +113,29 @@ class PbxConf extends SystemConfigClass
      * this stops Asterisk cleanly and lets monit start a fresh process.
      *
      * @param bool $hangupChannels Whether to hangup all channels before stopping.
+     * @return bool False when monit refused the restart. A slow start is not a refusal.
      */
-    public static function safeRestart(bool $hangupChannels = false): void
+    public static function safeRestart(bool $hangupChannels = false): bool
     {
         $asterisk = Util::which(self::PROC_NAME);
+        $monit = Util::which('monit');
         if ($hangupChannels) {
+            // #1516: do not drop calls for a restart that monit cannot perform
+            if (Processes::mwExec("$monit -B summary " . self::PROC_NAME, $out) !== 0) {
+                SystemMessages::sysLogMsg(__METHOD__, 'monit is not available: ' . implode(' ', $out), LOG_ERR);
+                return false;
+            }
             Processes::mwExec("$asterisk -rx 'channel request hangup all'");
             usleep(500000);
         }
+        // Not monitRestart(): it ignores the exit code
+        $accepted = Processes::mwExec("$monit restart " . self::PROC_NAME, $out) === 0;
+        if (!$accepted) {
+            SystemMessages::sysLogMsg(__METHOD__, 'monit refused the restart: ' . implode(' ', $out), LOG_ERR);
+        }
         $pbxConf = new self();
-        $pbxConf->monitRestart();
+        $pbxConf->monitWaitStart();
+        return $accepted;
     }
 
     /**

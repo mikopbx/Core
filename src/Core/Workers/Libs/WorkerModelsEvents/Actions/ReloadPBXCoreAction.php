@@ -19,7 +19,9 @@ class ReloadPBXCoreAction implements ReloadActionInterface
      */
     public function execute(array $parameters = []): void
     {
-        SIPConf::reload();
+        if (!SIPConf::reload()) {
+            ReloadPJSIPAction::scheduleRetry();
+        }
         IAXConf::reload();
         ExtensionsConf::reload();
 
