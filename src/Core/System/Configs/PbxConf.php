@@ -120,9 +120,12 @@ class PbxConf extends SystemConfigClass
         $asterisk = Util::which(self::PROC_NAME);
         $monit = Util::which('monit');
         if ($hangupChannels) {
-            // #1516: do not drop calls for a restart that monit cannot perform
-            if (Processes::mwExec("$monit -B summary " . self::PROC_NAME, $out) !== 0) {
-                SystemMessages::sysLogMsg(__METHOD__, 'monit is not available: ' . implode(' ', $out), LOG_ERR);
+            // #1516: do not drop calls for a restart that monit cannot perform. For an
+            // unmonitored service 'monit restart' exits with 0 but does not stop the process.
+            $exitCode = Processes::mwExec("$monit -B summary " . self::PROC_NAME, $out);
+            $status = implode(' ', $out);
+            if ($exitCode !== 0 || str_contains($status, 'Not monitored')) {
+                SystemMessages::sysLogMsg(__METHOD__, "monit cannot restart Asterisk: $status", LOG_ERR);
                 return false;
             }
             Processes::mwExec("$asterisk -rx 'channel request hangup all'");
