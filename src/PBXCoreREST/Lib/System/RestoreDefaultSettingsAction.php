@@ -506,6 +506,7 @@ class RestoreDefaultSettingsAction extends Injectable
                 try {
                     // #1503: take the write lock before the first read, so SQLite waits for busy_timeout.
                     // A failed table is rolled back as a whole and no transaction stays open.
+                    $records = null; // close the read a failed table may have left open
                     $db->begin();
                     $db->execute('UPDATE m_PbxSettings SET value = value WHERE 0');
                     $deleted = true;
@@ -529,7 +530,7 @@ class RestoreDefaultSettingsAction extends Injectable
                         SystemMessages::sysLogMsg(__METHOD__, "No records found in {$key}, skipping", LOG_INFO);
                     }
                     $deleted ? $db->commit() : $db->rollback();
-                } catch (\Exception $e) {
+                } catch (\Throwable $e) {
                     // Catch database locking or other exceptions
                     while ($db->isUnderTransaction()) {
                         $db->rollback(); // one level per call: Resultset::delete() opens a nested one

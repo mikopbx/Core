@@ -728,6 +728,8 @@ class IptablesConf extends Injectable
         $networks = ['0.0.0.0/0' => 'Internet', '::/0' => 'Internet IPv6'];
         $created = 0;
         $store = static function () use ($networks, &$created): void {
+            // #1503: take the write lock before the first read, so SQLite waits for busy_timeout
+            Di::getDefault()->get('db')->execute('UPDATE m_NetworkFilters SET id = id WHERE 0');
             // Checked inside the transaction: a filter saved concurrently must win over the defaults
             if (NetworkFilters::count() > 0) {
                 return;
