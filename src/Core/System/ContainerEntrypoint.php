@@ -165,43 +165,67 @@ class ContainerEntrypoint extends Injectable
         $newUserId = $this->numericIdOrEmpty($newUserId, 'ID_WWW_USER');
         $newGroupId = $this->numericIdOrEmpty($newGroupId, 'ID_WWW_GROUP');
 
-        $commands = [];
         $userID = 'www';
         $grep = Util::which('grep');
         $find = Util::which('find');
         $sed = Util::which('sed');
         $cut = Util::which('cut');
-        $chown = Util::which('chown');
         $chgrp = Util::which('chgrp');
-        $currentUserId = trim((string)shell_exec("$grep '^$userID:' < /etc/shadow | $cut -d ':' -f 3"));
+        $currentUserId = trim((string)shell_exec("$grep '^$userID:' < /etc/passwd | $cut -d ':' -f 3"));
         $currentGroupId = trim((string)shell_exec("$grep '^$userID:' < /etc/group | $cut -d ':' -f 3"));
 
-        $needUserUpdate = ($currentUserId !== '' && !empty($newUserId) && $currentUserId !== $newUserId);
+        $databaseDir = dirname(self::PATH_DB);
+        $databaseDirOwner = is_dir($databaseDir) ? fileowner($databaseDir) : false;
+        // The image has the requested uid, but the volumes still have another one: back to the default uid
+        $volumesDiffer = $databaseDirOwner > 0 && (string)$databaseDirOwner !== $newUserId;
+
+        $needUserUpdate = ($currentUserId !== '' && !empty($newUserId)
+            && ($currentUserId !== $newUserId || $volumesDiffer));
         $needGroupUpdate = ($currentGroupId !== '' && !empty($newGroupId) && $currentGroupId !== $newGroupId);
 
         if ($needUserUpdate || $needGroupUpdate) {
             $this->echoStartMsg(' - Configuring user permissions...');
 
-            // Collect all updates first
+            // Before www gets the ids: afterwards its own files would match too
+            $keepWithRoot = ContainerWwwIds::keepImageFilesWithRoot(
+                $needUserUpdate ? $newUserId : '',
+                $needGroupUpdate ? $newGroupId : '',
+                ContainerWwwIds::mountPoints((string)file_get_contents('/proc/self/mountinfo'))
+            );
+            passthru(implode(' && ', $keepWithRoot), $exitCode);
+            if ($exitCode !== 0) {
+                SystemMessages::sysLogMsg(static::class, 'Cannot prepare image files: www ids not changed', LOG_ERR);
+                $this->echoResultMsg(SystemMessages::RESULT_FAILED);
+                return;
+            }
+
+            // The files are checked every time: a volume can come from another installation.
+            // Files first, accounts last: /etc survives a restart and would hide an interrupted run
             if ($needUserUpdate) {
-                $commands[] = "$sed -i 's/$userID:x:$currentUserId:/$userID:x:$newUserId:/g' /etc/shadow*";
                 if ($this->readIdFile($pidIdPath) !== $newUserId) {
-                    $commands[] = "$find / -not -path '/proc/*' -not -path '/sys/*' -user $currentUserId -exec $chown -h $userID {} +";
                     $this->writeIdFile($pidIdPath, $newUserId);
                 }
+                $commands = ContainerWwwIds::moveFilesToNewUser(
+                    $currentUserId,
+                    $newUserId,
+                    $databaseDirOwner,
+                    $databaseDir
+                );
+                $commands[] = "$sed -i 's/^$userID:x:$currentUserId:/$userID:x:$newUserId:/' /etc/passwd";
+                $this->runCommands($commands);
             }
 
             if ($needGroupUpdate) {
-                $commands[] = "$sed -i 's/$userID:x:$currentGroupId:/$userID:x:$newGroupId:/g' /etc/group";
-                $commands[] = "$sed -i 's/:$currentGroupId:Web/:$newGroupId:Web/g' /etc/shadow";
                 if ($this->readIdFile($pidGrPath) !== $newGroupId) {
-                    $commands[] = "$find / -not -path '/proc/*' -not -path '/sys/*' -group $currentGroupId -exec $chgrp -h $newGroupId {} +";
                     $this->writeIdFile($pidGrPath, $newGroupId);
                 }
+                $this->runCommands([
+                    "$find / -not -path '/proc/*' -not -path '/sys/*' -group $currentGroupId -exec $chgrp -h $newGroupId {} +",
+                    "$sed -i 's/^\\($userID:x:[0-9]*\\):[0-9]*:/\\1:$newGroupId:/' /etc/passwd",
+                    // The very last: $currentGroupId is read from here
+                    "$sed -i 's/$userID:x:$currentGroupId:/$userID:x:$newGroupId:/g' /etc/group",
+                ]);
             }
-
-            // Execute collected commands
-            passthru(implode('; ', $commands));
 
             $this->echoResultMsg();
 
@@ -216,7 +240,20 @@ class ContainerEntrypoint extends Injectable
     }
 
     /**
-     * Returns the id if it is a positive integer, an empty string otherwise.
+     * @param array<int, string> $commands
+     */
+    private function runCommands(array $commands): void
+    {
+        foreach ($commands as $command) {
+            passthru($command, $exitCode);
+            if ($exitCode !== 0) {
+                SystemMessages::sysLogMsg(static::class, "Exit code $exitCode: $command", LOG_WARNING);
+            }
+        }
+    }
+
+    /**
+     * Returns the id if it is a valid non-zero uid or gid, an empty string otherwise.
      *
      * Zero in any spelling ('0', '00') is refused: it would give www the root uid or gid.
      *
@@ -226,11 +263,11 @@ class ContainerEntrypoint extends Injectable
     private function numericIdOrEmpty(string|false $value, string $name): string
     {
         $value = trim((string)$value);
-        if ($value === '' || (ctype_digit($value) && (int)$value > 0)) {
-            return $value;
+        $id = ContainerWwwIds::normalizeId($value);
+        if ($value !== '' && $id === '') {
+            SystemMessages::sysLogMsg(static::class, "Ignored $name value: not a valid non-zero id", LOG_WARNING);
         }
-        SystemMessages::sysLogMsg(static::class, "Ignored $name value: not a positive integer", LOG_WARNING);
-        return '';
+        return $id;
     }
 
     /**
@@ -243,7 +280,7 @@ class ContainerEntrypoint extends Injectable
     }
 
     /**
-     * Without the file the whole-filesystem chown above would repeat on every boot: say so.
+     * Without the file a container started without the variables falls back to the id of the image: say so.
      */
     private function writeIdFile(string $path, string $id): void
     {
