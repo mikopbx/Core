@@ -72,16 +72,10 @@ class PbxSettings extends ModelsBase
     ];
 
     /**
-     * Values saved while the main DB transaction is still open.
-     *
-     * Model afterSave events fire before the outer transaction commit, so
-     * writing Redis immediately can be overwritten by model-change workers
-     * that still see the old SQLite state. Flush these values only on the DB
-     * commitTransaction event.
-     *
-     * @var array<string, string>
+     * Settings were changed in the open main DB transaction: the Redis hash is rebuilt on
+     * commit, until then this process reads its own changes from the database (#1462).
      */
-    private static array $pendingCacheUpdates = [];
+    private static bool $rebuildOnCommit = false;
 
     /**
      * Port keys whose invalid stored value has already been reported to syslog.
@@ -139,6 +133,7 @@ class PbxSettings extends ModelsBase
         $redis = self::getRedisAdapter();
         $currentSettings = [];
 
+        $useCache = $useCache && !self::$rebuildOnCommit;
         if ($useCache) {
            $currentSettings = $redis->hgetall(self::CACHE_KEY) ?? [];
         }
@@ -184,26 +179,34 @@ class PbxSettings extends ModelsBase
     {
         try {
             $redis = self::getRedisAdapter();
-            $fresh = [];
-            foreach (PbxSettings::find()->toArray() as $record) {
-                $fresh[$record['key']] = (string)$record['value'];
-            }
-            // MULTI: readers see the old or the new hash, never an empty or partial one.
-            $redis->multi();
-            $redis->del(self::CACHE_KEY);
-            if ($fresh !== []) {
-                $redis->hMSet(self::CACHE_KEY, $fresh);
-            }
-            $redis->exec();
+            $attempts = 10;
+            do {
+                // WATCH: if another process publishes after our read, exec() fails and we read again (#1462).
+                // The last attempt always writes: a complete hash is better than none.
+                if (--$attempts > 0) {
+                    $redis->watch(self::CACHE_KEY);
+                }
+                $fresh = [];
+                foreach (PbxSettings::find()->toArray() as $record) {
+                    $fresh[$record['key']] = (string)$record['value'];
+                }
+                // MULTI: readers see the old or the new hash, never an empty or partial one.
+                $redis->multi();
+                $redis->del(self::CACHE_KEY);
+                if ($fresh !== []) {
+                    $redis->hMSet(self::CACHE_KEY, $fresh);
+                }
+            } while ($redis->exec() === false && $attempts > 0);
         } catch (\Throwable $e) {
             // Never leave the shared connection in MULTI mode.
             try {
                 if (isset($redis) && $redis->getMode() === \Redis::MULTI) {
                     $redis->discard();
                 }
+                isset($redis) && $redis->unwatch();
             } catch (\Throwable) {
             }
-            CriticalErrorsHandler::handleException($e);
+            CriticalErrorsHandler::handleExceptionWithSyslog($e); // the data may be committed: never end the request
         }
     }
 
@@ -212,14 +215,22 @@ class PbxSettings extends ModelsBase
      *
      * PbxSettings stores values in a Redis hash named self::CACHE_KEY rather
      * than only in Phalcon managed-cache keys. Generic ModelsBase::clearCache()
-     * does not touch that hash, so callers that clear PbxSettings after model
-     * changes must rebuild it explicitly.
+     * deletes that hash with the other PbxSettings* keys, so callers that clear
+     * PbxSettings after model changes must rebuild it explicitly. Inside a main DB transaction the rebuild
+     * waits for the commit, so other processes never read uncommitted values.
      *
      * @param string $calledClass Full model class name
      * @return void
      */
     public static function clearCache(string $calledClass): void
     {
+        if ($calledClass === self::class) {
+            self::$rebuildOnCommit = self::isMainDatabaseTransactionActive();
+            if (self::$rebuildOnCommit) {
+                return; // the generic cleanup would delete the hash as well
+            }
+        }
+
         parent::clearCache($calledClass);
 
         if ($calledClass === self::class) {
@@ -240,7 +251,8 @@ class PbxSettings extends ModelsBase
         $value = self::UNKNOWN_KEY_VALUE;
         $keyExistsInRedis = false;
         $keyExistsInDB = false;
-        
+        $useCache = $useCache && !self::$rebuildOnCommit;
+
         try {
             if ($useCache) {
                 $redis = self::getRedisAdapter();
@@ -275,7 +287,7 @@ class PbxSettings extends ModelsBase
             if (array_key_exists($key, $arrOfDefaultValues)) {
                 $value = $arrOfDefaultValues[$key];
             }
-        } elseif ($useCache) {
+        } elseif ($useCache && !$keyExistsInRedis) {
             $redis->hset(self::CACHE_KEY, $key, $value);
         }
         return $value;
@@ -320,7 +332,7 @@ class PbxSettings extends ModelsBase
     private static function syncCachedValueAfterSave(string $key, string $value): void
     {
         if (self::isMainDatabaseTransactionActive()) {
-            self::$pendingCacheUpdates[$key] = $value;
+            self::$rebuildOnCommit = true;
             return;
         }
 
@@ -348,29 +360,21 @@ class PbxSettings extends ModelsBase
     }
 
     /**
-     * Flushes deferred Redis updates after successful transaction commit.
+     * Publishes the settings changed in the transaction after its successful commit.
      */
     public static function flushPendingCacheUpdates(): void
     {
-        if (self::$pendingCacheUpdates === []) {
-            return;
-        }
-
-        $updates = self::$pendingCacheUpdates;
-        self::$pendingCacheUpdates = [];
-
-        $redis = self::getRedisAdapter();
-        foreach ($updates as $key => $value) {
-            $redis->hset(self::CACHE_KEY, $key, $value);
+        if (self::$rebuildOnCommit) {
+            self::clearCache(self::class);
         }
     }
 
     /**
-     * Drops deferred Redis updates after transaction rollback.
+     * Forgets the settings changed in the transaction after its rollback.
      */
     public static function discardPendingCacheUpdates(): void
     {
-        self::$pendingCacheUpdates = [];
+        self::$rebuildOnCommit = false;
     }
 
     /**

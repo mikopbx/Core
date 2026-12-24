@@ -22,6 +22,7 @@ declare(strict_types=1);
 namespace MikoPBX\Common\Providers;
 
 
+use MikoPBX\Common\Library\MainDatabaseConnection;
 use MikoPBX\Common\Models\CallDetailRecords;
 use MikoPBX\Common\Models\CallDetailRecordsTmp;
 use MikoPBX\Core\System\SystemMessages;
@@ -54,7 +55,9 @@ abstract class DatabaseProviderBase
         $di->setShared(
             $serviceName,
             function () use ($dbConfig, $serviceName) {
-                $dbclass = 'Phalcon\Db\Adapter\Pdo\\' . $dbConfig['adapter'];
+                $dbclass = $serviceName === MainDatabaseProvider::SERVICE_NAME
+                    ? MainDatabaseConnection::class
+                    : 'Phalcon\Db\Adapter\Pdo\\' . $dbConfig['adapter'];
 
                 $folderWithDB = dirname($dbConfig['dbfile']);
                 if (!is_dir($folderWithDB)){
@@ -154,8 +157,8 @@ abstract class DatabaseProviderBase
      *
      * PbxSettings maintains a Redis hash cache outside the Phalcon managed
      * cache. Model afterSave events can run before the outer SQLite commit, so
-     * PbxSettings defers cache updates while a transaction is active and these
-     * DB events flush or discard the deferred values centrally.
+     * PbxSettings defers cache updates while a transaction is active. This DB event
+     * discards the deferred values, MainDatabaseConnection::commit() flushes them.
      *
      * @param mixed $connection Database connection
      * @param string $serviceName DI database service name
@@ -175,9 +178,6 @@ abstract class DatabaseProviderBase
             'db',
             function ($event): void {
                 switch ($event->getType()) {
-                    case 'commitTransaction':
-                        \MikoPBX\Common\Models\PbxSettings::flushPendingCacheUpdates();
-                        break;
                     case 'rollbackTransaction':
                         \MikoPBX\Common\Models\PbxSettings::discardPendingCacheUpdates();
                         break;
