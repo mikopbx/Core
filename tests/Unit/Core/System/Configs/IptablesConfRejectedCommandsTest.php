@@ -9,6 +9,7 @@ require_once 'Globals.php';
 use MikoPBX\Core\System\Configs\IptablesConf;
 use MikoPBX\Core\System\Processes;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 use ReflectionMethod;
 
 /**
@@ -24,6 +25,30 @@ class IptablesConfRejectedCommandsTest extends TestCase
 
         $this->assertSame([['command' => 'echo bad; exit 4', 'code' => 4, 'output' => ['bad']]], $failed);
         $this->assertSame(['echo one;', 'one', 'echo bad; exit 4;', 'bad', 'echo two;', 'two'], $out);
+    }
+
+    /**
+     * #1520: time spent in one command reduces the lock wait of the next ones, down to a single attempt.
+     */
+    public function testLockWaitIsSharedByCommands(): void
+    {
+        $class = new ReflectionClass(IptablesConf::class);
+        $firewall = $class->newInstanceWithoutConstructor();
+        $budget = $class->getProperty('lockWaitLeft');
+        $budget->setValue($firewall, 1.05);
+
+        $seen = [];
+        $commands = ['/usr/sbin/iptables -F INPUT', 'ip6tables -A INPUT -j DROP', 'iptables -A INPUT -j DROP'];
+        foreach ($class->getMethod('withLockWait')->invoke($firewall, $commands) as $command) {
+            $seen[] = $command;
+            usleep(100000);
+        }
+
+        $this->assertSame([
+            '/usr/sbin/iptables -w 1 -F INPUT',
+            'ip6tables -w 0 -A INPUT -j DROP',
+            'iptables -w 0 -A INPUT -j DROP',
+        ], $seen);
     }
 
     /**

@@ -52,6 +52,12 @@ class IptablesConf extends Injectable
     // A runtime reload longer than this points to a broken host (DNS, egress, module hooks).
     private const float SLOW_PROFILE_SECONDS = 5.0;
 
+    // Total time one reload may spend waiting for the xtables lock (#1520).
+    private const float LOCK_WAIT_SECONDS = 10.0;
+
+    // What is left of LOCK_WAIT_SECONDS in the current reload.
+    private float $lockWaitLeft = self::LOCK_WAIT_SECONDS;
+
     // Indicates if the firewall is enabled.
     private bool $firewall_enable;
 
@@ -142,6 +148,7 @@ class IptablesConf extends Injectable
         // stalls when "Configuring Firewall" boot stage hangs (e.g. broken VPC,
         // DNS timeouts, slow ipset loads in module hooks).
         $totalStart = hrtime(true);
+        $this->lockWaitLeft = self::LOCK_WAIT_SECONDS;
         $phases     = [];
 
         $t = hrtime(true);
@@ -217,7 +224,7 @@ class IptablesConf extends Injectable
 
             // Execute regular subnet rules and SIP provider rules
             $t = hrtime(true);
-            self::execFirewallCommands($arr_command, 'firewall');
+            self::execFirewallCommands($this->withLockWait($arr_command), 'firewall');
             $phases['exec_main'] = $this->phaseElapsed($t);
 
             $t = hrtime(true);
@@ -234,7 +241,7 @@ class IptablesConf extends Injectable
             // This ensures GeoIP DROP rules take effect before the catch-all ACCEPT
             if (!empty($catchAllCommands)) {
                 $t = hrtime(true);
-                self::execFirewallCommands($catchAllCommands, 'firewall_catchall');
+                self::execFirewallCommands($this->withLockWait($catchAllCommands), 'firewall_catchall');
                 $phases['catchall'] = $this->phaseElapsed($t);
             }
 
@@ -244,12 +251,12 @@ class IptablesConf extends Injectable
                 $t = hrtime(true);
                 // IPv4 DROP
                 $dropCommand = $this->getIptablesInputRule('', '', 'DROP');
-                self::execFirewallCommands([$dropCommand]);
+                self::execFirewallCommands($this->withLockWait([$dropCommand]));
 
                 // IPv6 DROP
                 $ip6tablesPath = Util::which('ip6tables');
                 if (!empty($ip6tablesPath)) {
-                    self::execFirewallCommands(["$ip6tablesPath -A INPUT -j DROP"]);
+                    self::execFirewallCommands($this->withLockWait(["$ip6tablesPath -A INPUT -j DROP"]));
                 }
                 $phases['drop_final'] = $this->phaseElapsed($t);
             }
@@ -268,10 +275,10 @@ class IptablesConf extends Injectable
      *
      * A rejected ACCEPT leaves its ports to the final DROP (#1485).
      *
-     * @param array<string> $commands
+     * @param iterable<string> $commands
      * @param string $logname See Processes::mwExecCommands()
      */
-    private static function execFirewallCommands(array $commands, string $logname = ''): void
+    private static function execFirewallCommands(iterable $commands, string $logname = ''): void
     {
         $out = [];
         $failed = [];
@@ -280,6 +287,26 @@ class IptablesConf extends Injectable
             $msg = "Firewall command failed with code {$failure['code']}: {$failure['command']}: "
                 . implode(' ', $failure['output']);
             SystemMessages::sysLogMsg(__METHOD__, $msg, LOG_ERR);
+        }
+    }
+
+    /**
+     * Makes generated commands wait for the xtables lock within the budget of the reload.
+     *
+     * Lazy: each command is built after the previous one has run, so it gets only the time left.
+     * With no time left `-w 0` makes a single attempt.
+     *
+     * @param array<string> $commands
+     *
+     * @return \Generator<string>
+     */
+    private function withLockWait(array $commands): \Generator
+    {
+        foreach ($commands as $command) {
+            $option = ' -w ' . (int)$this->lockWaitLeft;
+            $start  = hrtime(true);
+            yield preg_replace('/^\S*ip6?tables\b/', '$0' . $option, $command);
+            $this->lockWaitLeft = max(0.0, $this->lockWaitLeft - $this->phaseElapsed($start));
         }
     }
 
@@ -334,12 +361,12 @@ class IptablesConf extends Injectable
 
         // Flush IPv4 rules
         $iptablesPath = Util::which('iptables');
-        self::execFirewallCommands(["$iptablesPath -F INPUT"]);
+        self::execFirewallCommands($this->withLockWait(["$iptablesPath -F INPUT"]));
 
         // Flush IPv6 rules
         $ip6tablesPath = Util::which('ip6tables');
         if (!empty($ip6tablesPath)) {
-            self::execFirewallCommands(["$ip6tablesPath -F INPUT"]);
+            self::execFirewallCommands($this->withLockWait(["$ip6tablesPath -F INPUT"]));
         }
     }
 
