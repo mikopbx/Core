@@ -203,7 +203,6 @@ class IptablesConf extends Injectable
 
             // Add firewall rules customisation
             $arr_commands_custom = [];
-            $out                 = [];
             Util::fileWriteContent('/etc/firewall_additional', '');
 
             $cat     = Util::which('cat');
@@ -218,11 +217,11 @@ class IptablesConf extends Injectable
 
             // Execute regular subnet rules and SIP provider rules
             $t = hrtime(true);
-            Processes::mwExecCommands($arr_command, $out, 'firewall');
+            self::execFirewallCommands($arr_command, 'firewall');
             $phases['exec_main'] = $this->phaseElapsed($t);
 
             $t = hrtime(true);
-            Processes::mwExecCommands($arr_commands_custom, $out, 'firewall_additional');
+            self::execFirewallCommands($arr_commands_custom, 'firewall_additional');
             $phases['exec_custom'] = $this->phaseElapsed($t);
 
             // Allow modules to inject custom iptables rules (e.g., ipset-based GeoIP filtering)
@@ -235,7 +234,7 @@ class IptablesConf extends Injectable
             // This ensures GeoIP DROP rules take effect before the catch-all ACCEPT
             if (!empty($catchAllCommands)) {
                 $t = hrtime(true);
-                Processes::mwExecCommands($catchAllCommands, $out, 'firewall_catchall');
+                self::execFirewallCommands($catchAllCommands, 'firewall_catchall');
                 $phases['catchall'] = $this->phaseElapsed($t);
             }
 
@@ -245,12 +244,12 @@ class IptablesConf extends Injectable
                 $t = hrtime(true);
                 // IPv4 DROP
                 $dropCommand = $this->getIptablesInputRule('', '', 'DROP');
-                Processes::mwExec($dropCommand);
+                self::execFirewallCommands([$dropCommand]);
 
                 // IPv6 DROP
                 $ip6tablesPath = Util::which('ip6tables');
                 if (!empty($ip6tablesPath)) {
-                    Processes::mwExec("$ip6tablesPath -A INPUT -j DROP");
+                    self::execFirewallCommands(["$ip6tablesPath -A INPUT -j DROP"]);
                 }
                 $phases['drop_final'] = $this->phaseElapsed($t);
             }
@@ -262,6 +261,26 @@ class IptablesConf extends Injectable
             'firewall profile: ' . $this->formatPhases($phases),
             self::profileLogLevel($phases['total'], System::isBooting())
         );
+    }
+
+    /**
+     * Runs firewall commands and logs every rejected one.
+     *
+     * A rejected ACCEPT leaves its ports to the final DROP (#1485).
+     *
+     * @param array<string> $commands
+     * @param string $logname See Processes::mwExecCommands()
+     */
+    private static function execFirewallCommands(array $commands, string $logname = ''): void
+    {
+        $out = [];
+        $failed = [];
+        Processes::mwExecCommands($commands, $out, $logname, $failed);
+        foreach ($failed as $failure) {
+            $msg = "Firewall command failed with code {$failure['code']}: {$failure['command']}: "
+                . implode(' ', $failure['output']);
+            SystemMessages::sysLogMsg(__METHOD__, $msg, LOG_ERR);
+        }
     }
 
     /**
@@ -315,12 +334,12 @@ class IptablesConf extends Injectable
 
         // Flush IPv4 rules
         $iptablesPath = Util::which('iptables');
-        Processes::mwExec("$iptablesPath -F INPUT");
+        self::execFirewallCommands(["$iptablesPath -F INPUT"]);
 
         // Flush IPv6 rules
         $ip6tablesPath = Util::which('ip6tables');
         if (!empty($ip6tablesPath)) {
-            Processes::mwExec("$ip6tablesPath -F INPUT");
+            self::execFirewallCommands(["$ip6tablesPath -F INPUT"]);
         }
     }
 
@@ -511,11 +530,8 @@ class IptablesConf extends Injectable
             // ICMP rules store port 0 and their ports are never used in the command.
             // An empty or zero portto means a single port, not a range.
             $hasPortTo = !in_array(trim((string)$rule->portto), ['', '0'], true);
-            if (
-                $rule->protocol !== 'icmp'
-                && (!PbxSettings::isValidPort($rule->portfrom)
-                    || ($hasPortTo && !PbxSettings::isValidPort($rule->portto)))
-            ) {
+            $portTo = $hasPortTo ? $rule->portto : $rule->portfrom;
+            if ($rule->protocol !== 'icmp' && !self::isValidPortRange($rule->portfrom, $portTo)) {
                 $msg = "Skip firewall rule $rule->id with invalid ports";
                 SystemMessages::sysLogMsg('Firewall', $msg, LOG_WARNING);
                 continue;
@@ -561,6 +577,14 @@ class IptablesConf extends Injectable
     }
 
     /**
+     * iptables rejects the whole multiport rule, with all its other ports, for one reversed range (#1485).
+     */
+    private static function isValidPortRange(mixed $from, mixed $to): bool
+    {
+        return PbxSettings::isValidPort($from) && PbxSettings::isValidPort($to) && (int)$from <= (int)$to;
+    }
+
+    /**
      * Constructs multiport commands grouped by subnet first, then protocol.
      *
      * This ensures iptables rules are ordered by NetworkFilter priority:
@@ -594,7 +618,7 @@ class IptablesConf extends Injectable
      * Splits ports into multiport lists of at most 15 slots each.
      *
      * The kernel rejects a multiport match with more than 15 slots; a range a:b takes two.
-     * A rejected command is not reported, so the final DROP would close these ports (#1460).
+     * The final DROP closes the ports of a rejected command (#1460).
      *
      * @param array<int|string> $ports Single ports and a:b ranges.
      *

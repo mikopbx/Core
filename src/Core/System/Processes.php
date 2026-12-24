@@ -709,15 +709,24 @@ SH;
      * @param array $arrCmds The array of commands to execute.
      * @param array|null $out Reference to array for output.
      * @param string $logname The log file name.
+     * @param array|null $failed Reference to array for commands with a non-zero exit code.
      */
-    public static function mwExecCommands(array $arrCmds, ?array &$out = [], string $logname = ''): void
-    {
+    public static function mwExecCommands(
+        array $arrCmds,
+        ?array &$out = [],
+        string $logname = '',
+        ?array &$failed = []
+    ): void {
         $out = [];
+        $failed = [];
         foreach ($arrCmds as $cmd) {
             $out[] = "$cmd;";
             $outCmd = [];
-            self::mwExec($cmd, $outCmd);
+            $code = self::mwExec($cmd, $outCmd);
             $out = array_merge($out, $outCmd);
+            if ($code !== 0) {
+                $failed[] = ['command' => $cmd, 'code' => $code, 'output' => $outCmd];
+            }
         }
 
         if ($logname !== '') {
