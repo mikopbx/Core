@@ -322,6 +322,22 @@ class SystemLoader extends Injectable
         PbxSettings::rebuildCache();
         $this->echoResultMsg();
 
+        // The factory reset ends with this boot: allow new API keys again.
+        // On a failure they stay locked until the next boot.
+        if (PbxSettings::getValueByKey(PbxSettings::API_KEYS_LOCKED, false) === '1') {
+            $messages = [];
+            try {
+                $unlocked = PbxSettings::setValueByKey(PbxSettings::API_KEYS_LOCKED, '0', $messages);
+            } catch (\Throwable $e) {
+                $unlocked = false;
+                $messages[] = $e->getMessage();
+            }
+            if (!$unlocked) {
+                $error = implode('; ', $messages);
+                SystemMessages::sysLogMsg(__METHOD__, 'Failed to unlock API keys: ' . $error, LOG_ERR);
+            }
+        }
+
         // Create directories required by modules after DB upgrade
         $this->echoStartMsg(' - Creating modules links and folders...');
         $storage->createWorkDirsAfterDBUpgrade();

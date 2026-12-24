@@ -19,6 +19,7 @@
 
 namespace MikoPBX\Common\Models;
 
+use Phalcon\Messages\Message;
 use Phalcon\Mvc\Model\Relation;
 
 /**
@@ -135,6 +136,21 @@ class ApiKeys extends ModelsBase
         }
     }
     
+    /**
+     * No key is stored between the start of a factory reset and the reboot.
+     *
+     * Read past the settings cache. In a transaction SQLite refuses the write that follows
+     * if the lock was set after this read.
+     */
+    public function beforeSave(): bool
+    {
+        if (PbxSettings::findFirstByKey(PbxSettings::API_KEYS_LOCKED)?->value !== '1') {
+            return true;
+        }
+        $this->appendMessage(new Message('Factory reset is not finished, reboot the system'));
+        return false;
+    }
+
     /**
      * Generate a secure random API key (64-character hexadecimal)
      * 
