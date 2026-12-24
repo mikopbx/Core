@@ -121,6 +121,7 @@ return [
     'gs_ValidateWEBPortNotEqualToAjamTLSPort' => 'Portas HTTP e AJAM devem ser diferentes',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamPort' => 'Portas HTTPS e AJAM devem ser diferentes',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamTLSPort' => 'Portas HTTPS e AJAM devem ser diferentes',
+    'gs_ValidateRTPPortRangeReversed' => 'A porta inicial da faixa RTP não pode ser maior que a final',
     'gs_SendAnonymousMetrics' => 'Enviar informações sobre falhas aos desenvolvedores',
     'gs_RedirectToHttps' => 'Redirecionamento para HTTPS',
     'gs_WebAdminLanguage' => 'Idioma da interface web',

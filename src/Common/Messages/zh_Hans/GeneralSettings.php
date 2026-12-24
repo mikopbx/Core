@@ -988,6 +988,7 @@ return [
     'gs_WEBHTTPSPrivateKeyTooltip_what_is' => '什么是私钥：',
     'gs_WEBHTTPSPrivateKeyTooltip_compatibility_desc' => '密钥必须与公钥证书完全匹配。如果不匹配，HTTPS 将无法工作。',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamTLSPort' => 'HTTPS 和 AJAM 端口必须不同。',
+    'gs_ValidateRTPPortRangeReversed' => 'RTP 端口范围的起始端口不能大于结束端口',
     'gs_StatFirewallRules' => '防火墙规则',
     'gs_PBXFeatureAttendedTransferTooltip_how_talk' => '与用户沟通，确保他能接听电话。',
     'gs_NoDataToDelete' => '没有需要删除的数据。',

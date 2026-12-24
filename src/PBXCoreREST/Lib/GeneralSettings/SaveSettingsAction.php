@@ -110,7 +110,13 @@ class SaveSettingsAction extends AbstractSaveRecordAction
 
             // ============ PHASE 3: SAVE IN TRANSACTION ============
             // Execute save operation in transaction
-            $result = self::executeInTransaction(function() use ($settingsData) {
+            $result = self::executeInTransaction(function () use ($settingsData, $res) {
+                // Checked under the write lock: a parallel request may be changing the other port
+                if (self::isRtpPortRangeReversed($settingsData)) {
+                    $res->messages['error'][] = TranslationProvider::translate('gs_ValidateRTPPortRangeReversed');
+                    $res->httpCode = 422; // Unprocessable Entity
+                    return false;
+                }
                 
                 // Update PBX settings with special handling for various field types
                 $updateResult = self::updatePBXSettings($settingsData);
@@ -242,6 +248,26 @@ class SaveSettingsAction extends AbstractSaveRecordAction
         }
 
         return $errors;
+    }
+
+    /**
+     * Check whether saving the request would leave RTPPortFrom greater than RTPPortTo.
+     * A port missing from the request is taken from the stored settings.
+     *
+     * @param array $data Settings data
+     * @return bool True if the resulting range is reversed
+     */
+    private static function isRtpPortRangeReversed(array $data): bool
+    {
+        $from = $data[PbxSettings::RTP_PORT_FROM] ?? null;
+        $to = $data[PbxSettings::RTP_PORT_TO] ?? null;
+        // A stored reversed range must not block saving of other settings
+        if ($from === null && $to === null) {
+            return false;
+        }
+
+        return (int)($from ?? PbxSettings::getPortByKey(PbxSettings::RTP_PORT_FROM))
+            > (int)($to ?? PbxSettings::getPortByKey(PbxSettings::RTP_PORT_TO));
     }
 
     /**

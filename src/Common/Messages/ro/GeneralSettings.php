@@ -121,6 +121,7 @@ return [
     'gs_ValidateWEBPortNotEqualToAjamTLSPort' => 'Porturile HTTP și AJAM trebuie să difere',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamPort' => 'Porturile HTTPS și AJAM trebuie să difere',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamTLSPort' => 'Porturile HTTPS și AJAM trebuie să difere',
+    'gs_ValidateRTPPortRangeReversed' => 'Portul inițial al intervalului RTP nu poate fi mai mare decât cel final',
     'gs_SendAnonymousMetrics' => 'Trimite informații despre erori către dezvoltatori',
     'gs_RedirectToHttps' => 'Redirecționare către HTTPS',
     'gs_WebAdminLanguage' => 'Limba interfeței web',

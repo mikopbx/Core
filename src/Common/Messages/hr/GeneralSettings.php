@@ -444,6 +444,7 @@ return [
     'gs_ValidateWEBPortNotEqualToAjamTLSPort' => 'HTTP i AJAM portovi moraju biti različiti',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamPort' => 'HTTPS i AJAM portovi moraju biti različiti',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamTLSPort' => 'HTTPS i AJAM portovi moraju biti različiti',
+    'gs_ValidateRTPPortRangeReversed' => 'Početni port RTP raspona ne smije biti veći od završnog',
     'gs_SendAnonymousMetrics' => 'Pošalji izvješća o padu programa programerima',
     'gs_RedirectToHttps' => 'Preusmjeri na HTTPS',
     'gs_WebAdminLanguage' => 'Jezik web sučelja',

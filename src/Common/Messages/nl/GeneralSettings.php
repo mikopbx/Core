@@ -121,6 +121,7 @@ return [
     'gs_ValidateWEBPortNotEqualToAjamTLSPort' => 'HTTP en AJAM poorten moeten verschillen',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamPort' => 'HTTPS en AJAM poorten moeten verschillen',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamTLSPort' => 'HTTPS en AJAM poorten moeten verschillen',
+    'gs_ValidateRTPPortRangeReversed' => 'De eerste poort van het RTP-bereik mag niet hoger zijn dan de laatste',
     'gs_SendAnonymousMetrics' => 'Informatie over crashes naar ontwikkelaars sturen',
     'gs_RedirectToHttps' => 'Redirect naar HTTPS',
     'gs_WebAdminLanguage' => 'Web interface taal',

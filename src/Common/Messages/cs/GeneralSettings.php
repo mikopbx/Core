@@ -123,6 +123,7 @@ return [
     'gs_ValidateWEBPortNotEqualToAjamTLSPort' => 'HTTP a AJAM porty se musí lišit',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamPort' => 'HTTPS a AJAM porty se musí lišit',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamTLSPort' => 'HTTPS a AJAM porty se musí lišit',
+    'gs_ValidateRTPPortRangeReversed' => 'Počáteční port rozsahu RTP nesmí být větší než koncový',
     'gs_SendAnonymousMetrics' => 'Odesílat vývojářům informace o haváriích',
     'gs_RedirectToHttps' => 'Přesměrování na HTTPS',
     'gs_WebAdminLanguage' => 'Jazyk webového rozhraní',

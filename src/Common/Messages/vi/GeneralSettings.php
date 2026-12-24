@@ -493,6 +493,7 @@ return [
     'gs_SSHPasswordRepeat' => 'Lặp lại nhập mật khẩu',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamPort' => 'Cổng HTTPS và AJAM phải khác nhau.',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamTLSPort' => 'Cổng HTTPS và AJAM phải khác nhau.',
+    'gs_ValidateRTPPortRangeReversed' => 'Cổng bắt đầu của dải RTP không được lớn hơn cổng kết thúc',
     'gs_VideoCodecs' => 'Bộ mã hóa video',
     'gs_LoadingCodecs' => 'Đang tải codec...',
     'gs_CodecsOrder' => 'ưu tiên sử dụng codec',

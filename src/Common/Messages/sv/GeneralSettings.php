@@ -625,6 +625,7 @@ return [
     'gs_ValidateWEBPortNotEqualToAjamTLSPort' => 'HTTP- och AJAM-portar måste vara olika',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamPort' => 'HTTPS- och AJAM-portar måste vara olika',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamTLSPort' => 'HTTPS- och AJAM-portar måste vara olika',
+    'gs_ValidateRTPPortRangeReversed' => 'Den första porten i RTP-intervallet får inte vara större än den sista',
     'gs_SendAnonymousMetrics' => 'Skicka kraschrapporter till utvecklare',
     'gs_CodecsTab' => 'Ljud-/videokodekar',
     'gs_AudioCodecs' => 'Ljudkodekar',

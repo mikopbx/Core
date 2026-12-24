@@ -123,6 +123,7 @@ return [
     'gs_ValidateWEBPortNotEqualToAjamTLSPort' => 'HTTP- ja AJAM-porttien tulee olla erilaiset',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamPort' => 'HTTPS- ja AJAM-porttien tulee olla erilaiset',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamTLSPort' => 'HTTPS- ja AJAM-porttien tulee olla erilaiset',
+    'gs_ValidateRTPPortRangeReversed' => 'RTP-porttialueen ensimmäinen portti ei saa olla suurempi kuin viimeinen',
     'gs_SendAnonymousMetrics' => 'Lähetä virhetietoja kehittäjille',
     'gs_RedirectToHttps' => 'Uudelleenohjaus HTTPS:ään',
     'gs_WebAdminLanguage' => 'Web-käyttöliittymän kieli',

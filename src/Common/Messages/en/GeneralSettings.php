@@ -131,6 +131,7 @@ return [
     'gs_ValidateWEBPortNotEqualToAjamTLSPort' => 'HTTP and AJAM ports must be different',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamPort' => 'HTTPS and AJAM ports must be different',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamTLSPort' => 'HTTPS and AJAM ports must be different',
+    'gs_ValidateRTPPortRangeReversed' => 'The first port of the RTP range must not be greater than the last one',
     'gs_SendAnonymousMetrics' => 'Send crash information to developers',
     'gs_RedirectToHttps' => 'Redirect to HTTPS',
     'gs_WebAdminLanguage' => 'Web interface language',

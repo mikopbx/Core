@@ -123,6 +123,7 @@ return [
     'gs_ValidateWEBPortNotEqualToAjamTLSPort' => 'HTTP og AJAM porte skal være forskellige',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamPort' => 'HTTPS og AJAM porte skal være forskellige',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamTLSPort' => 'HTTPS og AJAM porte skal være forskellige',
+    'gs_ValidateRTPPortRangeReversed' => 'Startporten i RTP-intervallet må ikke være større end slutporten',
     'gs_SendAnonymousMetrics' => 'Send information om fejl til udviklere',
     'gs_RedirectToHttps' => 'Omdirigering til HTTPS',
     'gs_WebAdminLanguage' => 'Web interface sprog',

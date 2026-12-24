@@ -82,6 +82,7 @@ return [
     'gs_ValidateWEBPortNotEqualToAjamTLSPort' => 'A HTTP és az AJAM portoknak eltérőnek kell lenniük',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamPort' => 'A HTTPS és az AJAM portoknak eltérőnek kell lenniük',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamTLSPort' => 'A HTTPS és az AJAM portoknak eltérőnek kell lenniük',
+    'gs_ValidateRTPPortRangeReversed' => 'Az RTP-tartomány kezdő portja nem lehet nagyobb a záró portnál',
     'gs_Keys' => 'kulcs(ok)',
     'gs_SendAnonymousMetrics' => 'Hibajelentések küldése a fejlesztőknek',
     'gs_RedirectToHttps' => 'Átirányítás HTTPS-re',
