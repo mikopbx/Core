@@ -84,12 +84,6 @@ class SaveRecordAction extends AbstractSaveRecordAction
             // WHY: Prevent confusion - these are computed server-side
             unset($sanitizedData['key_display'], $sanitizedData['has_key']);
 
-            // Special handling for networkfilterid: convert 'none' to null
-            if (isset($sanitizedData['networkfilterid']) &&
-                ($sanitizedData['networkfilterid'] === 'none' || $sanitizedData['networkfilterid'] === '')) {
-                $sanitizedData['networkfilterid'] = null;
-            }
-
             // Special handling for allowed_paths (object with permissions)
             // New format: {"/api/v3/extensions": "write", "/api/v3/cdr": "read"}
             if (isset($data['allowed_paths'])) {
@@ -206,6 +200,11 @@ class SaveRecordAction extends AbstractSaveRecordAction
             return $res;
         }
 
+        // 'none' and '' are stored as null; converted after validation, which rejects a null value
+        if (in_array($sanitizedData['networkfilterid'] ?? null, ['none', ''], true)) {
+            $sanitizedData['networkfilterid'] = null;
+        }
+
         // Security-critical path validation
         if (isset($sanitizedData['allowed_paths']) && is_array($sanitizedData['allowed_paths'])) {
             $pathErrors = self::validateAllowedPaths($sanitizedData['allowed_paths']);
@@ -240,7 +239,7 @@ class SaveRecordAction extends AbstractSaveRecordAction
                 }
 
                 // Update network filter (PATCH support with array_key_exists())
-                // WHY array_key_exists: Phase 1 converts 'none' to null. isset() returns false for null,
+                // WHY array_key_exists: Phase 5 converts 'none' to null. isset() returns false for null,
                 // which would skip clearing the filter on UPDATE/PATCH when user picks "any address".
                 if (array_key_exists('networkfilterid', $sanitizedData)) {
                     $apiKey->networkfilterid = $sanitizedData['networkfilterid'];

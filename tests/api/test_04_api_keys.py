@@ -20,6 +20,7 @@ API Keys provide secure programmatic access to the PBX REST API with:
 """
 
 import pytest
+import requests
 import time
 from conftest import assert_api_success, assert_record_exists, assert_record_deleted
 
@@ -538,6 +539,70 @@ class TestApiKeysEdgeCases:
                 print(f"✓ Conflicting permissions rejected via HTTP error")
             else:
                 print(f"⚠ Unexpected error: {str(e)[:50]}")
+
+
+class TestApiKeyNetworkFilter:
+    """Values of networkfilterid accepted when a key is saved"""
+
+    INVALID = ['abc', 'x5', '0', '-1', '5 none', 'LOCALHOST']
+
+    @pytest.fixture(scope='class')
+    def filter_id(self, api_client):
+        rule = api_client.post('firewall', {
+            'network': '198.51.100.0', 'subnet': '24', 'description': 'API key filter test'
+        })
+        assert_api_success(rule, "Failed to create a network filter")
+        yield str(rule['data']['id'])
+        api_client.delete(f"firewall/{rule['data']['id']}")
+
+    @pytest.fixture
+    def key_id(self, api_client, filter_id):
+        key = api_client.post('api-keys', self._body(filter_id))
+        assert_api_success(key, "Failed to create API key")
+        yield key['data']['id']
+        api_client.delete(f"api-keys/{key['data']['id']}")
+
+    @staticmethod
+    def _body(value):
+        return {'description': 'Network filter test', 'full_permissions': True, 'networkfilterid': value}
+
+    @staticmethod
+    def _stored(api_client, key_id):
+        return api_client.get(f'api-keys/{key_id}')['data']['networkfilterid']
+
+    @pytest.mark.parametrize('value', INVALID)
+    def test_01_invalid_value_is_refused_on_create(self, api_client, value):
+        with pytest.raises(requests.HTTPError) as error:
+            created = api_client.post('api-keys', self._body(value))
+            api_client.delete(f"api-keys/{created['data']['id']}")
+        assert error.value.response.status_code == 422
+
+    @pytest.mark.parametrize('method', ['put', 'patch'])
+    @pytest.mark.parametrize('value', INVALID)
+    def test_02_invalid_value_keeps_stored_filter(self, api_client, key_id, filter_id, method, value):
+        with pytest.raises(requests.HTTPError) as error:
+            getattr(api_client, method)(f'api-keys/{key_id}', self._body(value))
+        assert error.value.response.status_code == 422
+        assert self._stored(api_client, key_id) == filter_id
+
+    @pytest.mark.parametrize('method', ['put', 'patch'])
+    @pytest.mark.parametrize('value, stored', [('localhost', 'localhost'), ('none', 'none'), ('', 'none')])
+    def test_03_valid_value_is_saved(self, api_client, key_id, filter_id, method, value, stored):
+        # The key fixture already covers creation with an existing filter ID
+        assert self._stored(api_client, key_id) == filter_id
+        assert_api_success(getattr(api_client, method)(f'api-keys/{key_id}', self._body(value)), "Update failed")
+        assert self._stored(api_client, key_id) == stored
+        assert_api_success(api_client.patch(f'api-keys/{key_id}', self._body(filter_id)), "Update failed")
+        assert self._stored(api_client, key_id) == filter_id
+
+    @pytest.mark.parametrize('value, stored', [('localhost', 'localhost'), ('none', 'none'), ('', 'none')])
+    def test_04_valid_value_is_saved_on_create(self, api_client, value, stored):
+        created = api_client.post('api-keys', self._body(value))
+        assert_api_success(created, "Failed to create API key")
+        try:
+            assert self._stored(api_client, created['data']['id']) == stored
+        finally:
+            api_client.delete(f"api-keys/{created['data']['id']}")
 
 
 if __name__ == '__main__':
