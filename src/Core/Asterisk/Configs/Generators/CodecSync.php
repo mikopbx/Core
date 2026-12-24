@@ -461,7 +461,9 @@ class CodecSync
     public static function applyDefaultCodecSet(): void
     {
         // Remove all existing codecs to guarantee a clean, deterministic set.
-        foreach (Codecs::find() as $codec) {
+        // #1503: read all rows first. While a SELECT is open, SQLite fails a write at once with
+        // "database is locked" instead of waiting for busy_timeout.
+        foreach (iterator_to_array(Codecs::find(), false) as $codec) {
             if (!$codec->delete()) {
                 SystemMessages::sysLogMsg(
                     __CLASS__,

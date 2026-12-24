@@ -642,7 +642,8 @@ class ModelsBase extends Model
                     break;
                 case Relation::ACTION_CASCADE:
                     // Delete all related records
-                    foreach ($relatedRecords as $relatedRecord) {
+                    // #1503: read all rows before the first write, see CodecSync::applyDefaultCodecSet()
+                    foreach (iterator_to_array($relatedRecords, false) as $relatedRecord) {
                         if (
                             serialize($relatedRecord) === serialize($theFirstDeleteRecord)
                             || serialize($relatedRecord) === serialize($currentDeleteRecord)

@@ -183,8 +183,9 @@ class RestoreDefaultSettingsAction extends Injectable
         ]);
 
         // Delete module records from database
+        // #1503: here and below, read all rows before the first write, see CodecSync::applyDefaultCodecSet()
         $records = PbxExtensionModules::find();
-        foreach ($records as $record) {
+        foreach (iterator_to_array($records, false) as $record) {
             if (! $record->delete()) {
                 $res->messages[] = $record->getMessages();
                 $res->success    = false;
@@ -451,7 +452,7 @@ class RestoreDefaultSettingsAction extends Injectable
         ];
         foreach ($preCleaning as $class => $columns) {
             $records = call_user_func([$class, 'find']);
-            foreach ($records as $record) {
+            foreach (iterator_to_array($records, false) as $record) {
                 foreach ($columns as $column) {
                     $record->$column = '';
                 }
@@ -494,6 +495,7 @@ class RestoreDefaultSettingsAction extends Injectable
             [NetworkFilters::class => ''] // Delete all network filters
         ];
 
+        $db = Di::getDefault()->get('db');
         // Iterate over each model and perform deletion based on conditions
         foreach ($clearThisModels as $modelParams) {
             foreach ($modelParams as $key => $value) {
@@ -502,13 +504,20 @@ class RestoreDefaultSettingsAction extends Injectable
                 SystemMessages::sysLogMsg(__METHOD__, "Deleting from {$key} ({$condition})", LOG_INFO);
 
                 try {
+                    // #1503: take the write lock before the first read, so SQLite waits for busy_timeout.
+                    // A failed table is rolled back as a whole and no transaction stays open.
+                    $records = null; // close the read a failed table may have left open
+                    $db->begin();
+                    $db->execute('UPDATE m_PbxSettings SET value = value WHERE 0');
+                    $deleted = true;
                     $records = call_user_func([$key, 'find'], $value);
                     $count = count($records);
 
                     if ($count > 0) {
                         SystemMessages::sysLogMsg(__METHOD__, "Found {$count} records in {$key}, starting deletion...", LOG_INFO);
 
-                        if (!$records->delete()) {
+                        $deleted = $records->delete();
+                        if (!$deleted) {
                             // If deletion fails, add error messages to the result object
                             $errorMsg = "Failed to delete from {$key}: " . implode(', ', $records->getMessages());
                             SystemMessages::sysLogMsg(__METHOD__, $errorMsg, LOG_ERR);
@@ -520,8 +529,12 @@ class RestoreDefaultSettingsAction extends Injectable
                     } else {
                         SystemMessages::sysLogMsg(__METHOD__, "No records found in {$key}, skipping", LOG_INFO);
                     }
-                } catch (\Exception $e) {
+                    $deleted ? $db->commit() : $db->rollback();
+                } catch (\Throwable $e) {
                     // Catch database locking or other exceptions
+                    while ($db->isUnderTransaction()) {
+                        $db->rollback(); // one level per call: Resultset::delete() opens a nested one
+                    }
                     $errorMsg = "Exception deleting from {$key}: " . $e->getMessage();
                     SystemMessages::sysLogMsg(__METHOD__, $errorMsg, LOG_ERR);
                     $res->messages[] = $errorMsg;
@@ -612,7 +625,7 @@ class RestoreDefaultSettingsAction extends Injectable
             ];
             $records = SoundFiles::find($parameters);
 
-            foreach ($records as $record) {
+            foreach (iterator_to_array($records, false) as $record) {
                 try {
                     // Delete file from disk if it exists and is within storage path
                     if (stripos($record->path, $storagePath) !== false && file_exists($record->path)) {
