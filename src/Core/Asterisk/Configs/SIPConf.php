@@ -143,6 +143,12 @@ class SIPConf extends AsteriskConfigClass
     /** Lazily computed: whether IPv6 transports are emitted in this generation. */
     private ?bool $ipv6Enabled = null;
 
+    /** Hash of the topology settings baked into the generated pjsip.conf. */
+    private string $topologyHash = '';
+
+    /** True while reloadUnderLock() writes the hash itself, after the restart (#1449). */
+    private bool $deferTopologyHash = false;
+
     /**
      * Cache key holding the list of provider hostnames that need periodic
      * DNS resolution for identify match=. Written at the end of each
@@ -1232,6 +1238,19 @@ class SIPConf extends AsteriskConfigClass
         // whose host or outbound_proxy is a hostname (not an IP/CIDR literal).
         // Read by WorkerSipDnsResolver on its next tick.
         $this->persistPendingHostnames();
+
+        if (!$this->deferTopologyHash) {
+            $this->saveTopologyHash();
+        }
+    }
+
+    /**
+     * Mark the topology baked into the last generated pjsip.conf as applied.
+     */
+    private function saveTopologyHash(): void
+    {
+        $varEtcDir = Directories::getDir(Directories::CORE_VAR_ETC_DIR);
+        file_put_contents($varEtcDir . self::TOPOLOGY_HASH_FILE, $this->topologyHash);
     }
 
     /**
@@ -1308,12 +1327,9 @@ class SIPConf extends AsteriskConfigClass
                 "context = public-direct-dial\n\n";
         }
 
-        // Save topology hash
-        $varEtcDir = $this->config->path('core.varEtcDir');
-        $hash = md5($timeZone . $topology . $externalHostName . $extIpAddress .
+        $this->topologyHash = md5($timeZone . $topology . $externalHostName . $extIpAddress .
                    $sipPort . $externalSipPort . $tlsPort . $externalTlsPort . implode('', $subnets)
                    . (int)$this->isIpv6Enabled());
-        file_put_contents($varEtcDir . self::TOPOLOGY_HASH_FILE, $hash);
 
         $conf .= "\n";
         return $conf;
@@ -3647,18 +3663,24 @@ class SIPConf extends AsteriskConfigClass
             return;
         }
 
+        $locked = false;
         try {
             $di->get(MutexProvider::SERVICE_NAME)->synchronized(
                 self::MUTEX_ASTERISK_RELOAD,
-                static fn() => self::reloadUnderLock(),
+                static function () use (&$locked): void {
+                    $locked = true;
+                    self::reloadUnderLock();
+                },
                 timeout: 10,
                 ttl: 30
             );
         } catch (Throwable $e) {
             SystemMessages::sysLogMsg(
                 __METHOD__,
-                'pjsip.conf reload skipped: could not acquire mutex (' . $e->getMessage() . ')',
-                LOG_WARNING
+                $locked
+                    ? 'pjsip.conf reload failed: ' . $e->getMessage()
+                    : 'pjsip.conf reload skipped: could not acquire mutex (' . $e->getMessage() . ')',
+                $locked ? LOG_ERR : LOG_WARNING
             );
         }
     }
@@ -3681,6 +3703,7 @@ class SIPConf extends AsteriskConfigClass
 
         $sip = new self();
         $needRestart = $sip->needAsteriskRestart();
+        $sip->deferTopologyHash = true;
         $sip->generateConfig();
 
         $acl = new AclConf();
@@ -3693,6 +3716,9 @@ class SIPConf extends AsteriskConfigClass
         } else {
             SystemMessages::sysLogMsg('SIP RELOAD', 'Need reload asterisk', LOG_INFO);
             PbxConf::safeRestart(hangupChannels: true);
+            // #1449: a failure above keeps the restart pending. A slow start does not:
+            // monit owns it, and an unsaved hash would drop calls on every reload.
+            $sip->saveTopologyHash();
         }
     }
 }
