@@ -28,27 +28,25 @@ class IptablesConfRejectedCommandsTest extends TestCase
     }
 
     /**
-     * #1520: a command that waited reduces the wait of the next ones, down to a single attempt; a fast one does not.
+     * #1520: the time of every command, also a short one, reduces the wait of the next ones.
      */
     public function testLockWaitIsSharedByCommands(): void
     {
         $class = new ReflectionClass(IptablesConf::class);
         $firewall = $class->newInstanceWithoutConstructor();
         $budget = $class->getProperty('lockWaitLeft');
-        $budget->setValue($firewall, 1.01);
+        $budget->setValue($firewall, 1.001);
 
         $seen = [];
-        $commands = ['/usr/sbin/iptables -F INPUT', 'ip6tables -A INPUT -j DROP', 'iptables -A INPUT -j DROP'];
+        $commands = ['/usr/sbin/iptables -F INPUT', 'ip6tables -A INPUT -j DROP'];
         foreach ($class->getMethod('withLockWait')->invoke($firewall, $commands) as $command) {
             $seen[] = $command;
-            // The first command is fast, the second one waits
-            usleep(count($seen) === 2 ? 200000 : 20000);
+            usleep(3000);
         }
 
         $this->assertSame([
             '/usr/sbin/iptables -w 1 -F INPUT',
-            'ip6tables -w 1 -A INPUT -j DROP',
-            'iptables -w 0 -A INPUT -j DROP',
+            'ip6tables -w 0 -A INPUT -j DROP',
         ], $seen);
     }
 

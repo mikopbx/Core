@@ -52,7 +52,7 @@ class IptablesConf extends Injectable
     // A runtime reload longer than this points to a broken host (DNS, egress, module hooks).
     private const float SLOW_PROFILE_SECONDS = 5.0;
 
-    // Total time one reload may spend waiting for the xtables lock (#1520).
+    // Run time of generated commands in one reload after which they stop waiting for the xtables lock (#1520).
     private const float LOCK_WAIT_SECONDS = 10.0;
 
     // What is left of LOCK_WAIT_SECONDS in the current reload.
@@ -294,6 +294,7 @@ class IptablesConf extends Injectable
      * Makes generated commands wait for the xtables lock within the budget of the reload.
      *
      * Lazy: each command is built after the previous one has run, so it gets only the time left.
+     * iptables does not report how long it waited, so the whole run time of a command is charged.
      * With no time left `-w 0` makes a single attempt.
      *
      * @param array<string> $commands
@@ -306,11 +307,7 @@ class IptablesConf extends Injectable
             $option = ' -w ' . (int)$this->lockWaitLeft;
             $start  = hrtime(true);
             yield preg_replace('/^\S*ip6?tables\b/', '$0' . $option, $command);
-            $elapsed = $this->phaseElapsed($start);
-            // A command runs for milliseconds: only a wait may use up the budget, not a long rule list
-            if ($elapsed > 0.1) {
-                $this->lockWaitLeft = max(0.0, $this->lockWaitLeft - $elapsed);
-            }
+            $this->lockWaitLeft = max(0.0, $this->lockWaitLeft - (hrtime(true) - $start) / 1_000_000_000);
         }
     }
 
