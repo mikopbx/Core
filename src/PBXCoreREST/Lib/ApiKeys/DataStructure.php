@@ -287,7 +287,8 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             'networkfilterid' => [
                 'type' => 'string',
                 'description' => 'rest_schema_ak_networkfilterid',
-                'pattern' => '^([0-9]+|none)$',
+                'pattern' => '^([1-9][0-9]*|none|localhost)?$',
+                'x-strict-pattern' => true,
                 'sanitize' => 'string',
                 'default' => 'none',
                 'example' => 'none'
