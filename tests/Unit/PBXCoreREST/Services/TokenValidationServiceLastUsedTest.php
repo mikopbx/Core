@@ -32,6 +32,7 @@ class TokenValidationServiceLastUsedTest extends AbstractUnitTest
 {
     private string $token;
     private const int KEY_ID = 7;
+    private const string GENERATION = 'g1';
 
     private Stream $cache;
     private string $cacheDir;
@@ -56,7 +57,8 @@ class TokenValidationServiceLastUsedTest extends AbstractUnitTest
         );
 
         // Cached valid token, as validate() stores it after a database lookup
-        $this->cache->set('bearer_tokens:' . md5($this->token), [
+        $this->cache->set('bearer_tokens:generation', self::GENERATION);
+        $this->cache->set('bearer_tokens:' . self::GENERATION . md5($this->token), [
             'id' => self::KEY_ID,
             'full_permissions' => '1',
             'allowed_paths' => '',
@@ -137,7 +139,7 @@ class TokenValidationServiceLastUsedTest extends AbstractUnitTest
 
     public function testMetadataCacheFailurePreservesSuccessfulPermissionCheck(): void
     {
-        $keyData = $this->cache->get('bearer_tokens:' . md5($this->token));
+        $keyData = $this->cache->get('bearer_tokens:' . self::GENERATION . md5($this->token));
         $service = $this->serviceWithUnavailableMetadataCache();
 
         // Token lookup has already succeeded; only the optional metadata cache is unavailable.
@@ -149,7 +151,7 @@ class TokenValidationServiceLastUsedTest extends AbstractUnitTest
 
     public function testMetadataCacheFailureDoesNotBypassPermissions(): void
     {
-        $keyData = $this->cache->get('bearer_tokens:' . md5($this->token));
+        $keyData = $this->cache->get('bearer_tokens:' . self::GENERATION . md5($this->token));
         $keyData['full_permissions'] = '0';
         $keyData['allowed_paths'] = '{"/api/v3/extensions":"read"}';
         $service = $this->serviceWithUnavailableMetadataCache();

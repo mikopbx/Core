@@ -281,11 +281,11 @@ class SaveRecordAction extends AbstractSaveRecordAction
                     throw new \Exception('Failed to save API key: ' . implode(', ', $apiKey->getMessages()));
                 }
 
-                // Clear validation cache for all tokens (updated permissions/restrictions)
-                TokenValidationService::clearCache();
-
                 return $apiKey;
             });
+
+            // After the commit: a lookup before it would cache the old permissions/restrictions again
+            TokenValidationService::clearCache();
 
             // ============================================================
             // PHASE 7: BUILD RESPONSE
