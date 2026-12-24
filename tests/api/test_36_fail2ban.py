@@ -12,6 +12,7 @@ Operations don't use IDs in URLs.
 """
 
 import pytest
+import requests
 from conftest import assert_api_success
 
 
@@ -146,66 +147,43 @@ class TestFail2BanEdgeCases:
         restored = api_client.put('fail2ban', original['data'])
         assert_api_success(restored, "Failed to restore the fail2ban settings")
 
-    def test_01_validate_maxretry_range(self, api_client):
+    @staticmethod
+    def assert_rejected(api_client, field, value):
+        """Expect 422 for the out-of-range value and unchanged settings (#1511)"""
+        current = api_client.get('fail2ban')
+        assert_api_success(current, "Failed to get current settings")
+
+        with pytest.raises(requests.exceptions.HTTPError) as rejected:
+            api_client.put('fail2ban', {**current['data'], field: value})
+        assert rejected.value.response.status_code == 422
+        assert field in str(rejected.value.response.json()['messages'])
+
+        after = api_client.get('fail2ban')
+        assert_api_success(after, "Failed to get settings after the rejected update")
+        assert after['data'][field] == current['data'][field]
+
+    @pytest.mark.parametrize('value', [0, 101, True, [50]])
+    def test_01_validate_maxretry_range(self, api_client, value):
         """Test validation - maxretry should be 1-100"""
-        # Get current settings
-        current = api_client.get('fail2ban')
-        assert_api_success(current, "Failed to get current settings")
+        self.assert_rejected(api_client, 'maxretry', value)
 
-        invalid_data = current['data'].copy()
-        invalid_data['maxretry'] = 0  # Invalid - should be >= 1
-
-        try:
-            response = api_client.put('fail2ban', invalid_data)
-            if not response['result']:
-                print(f"✓ Invalid maxretry rejected")
-            else:
-                print(f"⚠ Invalid maxretry=0 accepted (lenient validation)")
-        except Exception as e:
-            if '422' in str(e) or '400' in str(e):
-                print(f"✓ Invalid maxretry rejected via HTTP error")
-            else:
-                print(f"⚠ Unexpected error: {str(e)[:50]}")
-
-    def test_02_validate_bantime_minimum(self, api_client):
+    @pytest.mark.parametrize('value', [30, False, 'abc'])
+    def test_02_validate_bantime_minimum(self, api_client, value):
         """Test validation - bantime should be >= 60 seconds"""
-        current = api_client.get('fail2ban')
-        assert_api_success(current, "Failed to get current settings")
-
-        invalid_data = current['data'].copy()
-        invalid_data['bantime'] = 30  # Invalid - should be >= 60
-
-        try:
-            response = api_client.put('fail2ban', invalid_data)
-            if not response['result']:
-                print(f"✓ Invalid bantime rejected")
-            else:
-                print(f"⚠ Invalid bantime=30 accepted (lenient validation)")
-        except Exception as e:
-            if '422' in str(e) or '400' in str(e):
-                print(f"✓ Invalid bantime rejected via HTTP error")
-            else:
-                print(f"⚠ Unexpected error: {str(e)[:50]}")
+        self.assert_rejected(api_client, 'bantime', value)
 
     def test_03_validate_findtime_minimum(self, api_client):
         """Test validation - findtime should be >= 60 seconds"""
-        current = api_client.get('fail2ban')
-        assert_api_success(current, "Failed to get current settings")
+        self.assert_rejected(api_client, 'findtime', 30)
 
-        invalid_data = current['data'].copy()
-        invalid_data['findtime'] = 30  # Invalid - should be >= 60
+    def test_03_accept_boundary_limits(self, api_client):
+        """Limits on the edge of the range are saved, also as the strings the admin UI sends"""
+        limits = {'maxretry': '100', 'bantime': 60, 'findtime': '60'}
+        assert_api_success(api_client.patch('fail2ban', limits), "Failed to save valid limits")
 
-        try:
-            response = api_client.put('fail2ban', invalid_data)
-            if not response['result']:
-                print(f"✓ Invalid findtime rejected")
-            else:
-                print(f"⚠ Invalid findtime=30 accepted (lenient validation)")
-        except Exception as e:
-            if '422' in str(e) or '400' in str(e):
-                print(f"✓ Invalid findtime rejected via HTTP error")
-            else:
-                print(f"⚠ Unexpected error: {str(e)[:50]}")
+        saved = api_client.get('fail2ban')
+        assert_api_success(saved, "Failed to get the saved limits")
+        assert {field: int(saved['data'][field]) for field in limits} == {'maxretry': 100, 'bantime': 60, 'findtime': 60}
 
     def test_04_patch_with_invalid_field(self, api_client):
         """Test PATCH with invalid field - should ignore unknown fields"""

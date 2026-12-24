@@ -45,6 +45,22 @@ class UpdateSettingsAction extends Injectable
         $res = new PBXApiResult();
         $res->processor = __METHOD__;
 
+        // #1511: numeric limits only, whitelists longer than the schema maxLength are in use
+        $limits = array_intersect_key($data, array_flip(['maxretry', 'bantime', 'findtime']));
+        // Anything but an integer becomes 0, which is below every minimum; null means "not sent"
+        $limits = array_map(static fn(mixed $value): ?int => match (true) {
+            $value === null => null,
+            is_bool($value) => 0,
+            default => (int)filter_var($value, FILTER_VALIDATE_INT),
+        }, $limits);
+        $schemaErrors = DataStructure::validateInputData($limits);
+        if (!empty($schemaErrors)) {
+            $res->messages['error'] = $schemaErrors;
+            $res->httpCode = 422;
+            return $res;
+        }
+        $data = $limits + $data;
+
         $di = Di::getDefault();
         $db = $di->get(MainDatabaseProvider::SERVICE_NAME);
         
