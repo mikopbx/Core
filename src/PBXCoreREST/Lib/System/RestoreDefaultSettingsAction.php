@@ -495,6 +495,7 @@ class RestoreDefaultSettingsAction extends Injectable
             [NetworkFilters::class => ''] // Delete all network filters
         ];
 
+        $db = Di::getDefault()->get('db');
         // Iterate over each model and perform deletion based on conditions
         foreach ($clearThisModels as $modelParams) {
             foreach ($modelParams as $key => $value) {
@@ -503,33 +504,36 @@ class RestoreDefaultSettingsAction extends Injectable
                 SystemMessages::sysLogMsg(__METHOD__, "Deleting from {$key} ({$condition})", LOG_INFO);
 
                 try {
+                    // #1503: take the write lock before the first read, so SQLite waits for busy_timeout.
+                    // A failed table is rolled back as a whole and no transaction stays open.
+                    $db->begin();
+                    $db->execute('UPDATE m_PbxSettings SET value = value WHERE 0');
+                    $deleted = true;
                     $records = call_user_func([$key, 'find'], $value);
                     $count = count($records);
 
                     if ($count > 0) {
                         SystemMessages::sysLogMsg(__METHOD__, "Found {$count} records in {$key}, starting deletion...", LOG_INFO);
 
-                        // #1503: not $records->delete(): after a lock error it leaves its transaction open,
-                        // and every later write of the reset is lost.
-                        $deleted = 0;
-                        foreach (iterator_to_array($records, false) as $record) {
-                            if ($record->delete()) {
-                                $deleted++;
-                                continue;
-                            }
+                        $deleted = $records->delete();
+                        if (!$deleted) {
                             // If deletion fails, add error messages to the result object
-                            $errorMsg = "Failed to delete from {$key}: " . implode(', ', $record->getMessages());
+                            $errorMsg = "Failed to delete from {$key}: " . implode(', ', $records->getMessages());
                             SystemMessages::sysLogMsg(__METHOD__, $errorMsg, LOG_ERR);
                             $res->messages[] = $errorMsg;
                             $res->success = false;
+                        } else {
+                            SystemMessages::sysLogMsg(__METHOD__, "Successfully deleted {$count} records from {$key}", LOG_INFO);
                         }
-                        $logMsg = "Deleted {$deleted} of {$count} records from {$key}";
-                        SystemMessages::sysLogMsg(__METHOD__, $logMsg, LOG_INFO);
                     } else {
                         SystemMessages::sysLogMsg(__METHOD__, "No records found in {$key}, skipping", LOG_INFO);
                     }
+                    $deleted ? $db->commit() : $db->rollback();
                 } catch (\Exception $e) {
                     // Catch database locking or other exceptions
+                    while ($db->isUnderTransaction()) {
+                        $db->rollback(); // one level per call: Resultset::delete() opens a nested one
+                    }
                     $errorMsg = "Exception deleting from {$key}: " . $e->getMessage();
                     SystemMessages::sysLogMsg(__METHOD__, $errorMsg, LOG_ERR);
                     $res->messages[] = $errorMsg;
