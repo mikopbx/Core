@@ -121,6 +121,7 @@ return [
     'gs_ValidateWEBPortNotEqualToAjamTLSPort' => 'HTTP და AJAM პორტები უნდა განსხვავდებოდეს',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamPort' => 'HTTPS და AJAM პორტები უნდა განსხვავდებოდეს',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamTLSPort' => 'HTTPS და AJAM პორტები უნდა განსხვავდებოდეს',
+    'gs_ValidateRTPPortRangeReversed' => 'RTP დიაპაზონის საწყისი პორტი არ შეიძლება იყოს საბოლოოზე მეტი',
     'gs_SendAnonymousMetrics' => 'ავარიების შესახებ ინფორმაციის გაგზავნა დეველოპერებისთვის',
     'gs_RedirectToHttps' => 'HTTPS–ზე გადამისამართება',
     'gs_WebAdminLanguage' => 'ვებ ინტერფეისის ენა',

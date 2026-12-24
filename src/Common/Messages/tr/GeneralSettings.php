@@ -685,6 +685,7 @@ return [
     'gs_ValidateWEBPortNotEqualToAjamTLSPort' => 'HTTP ve AJAM portları farklı olmalıdır.',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamPort' => 'HTTPS ve AJAM portları farklı olmalıdır.',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamTLSPort' => 'HTTPS ve AJAM portları farklı olmalıdır.',
+    'gs_ValidateRTPPortRangeReversed' => 'RTP aralığının başlangıç portu bitiş portundan büyük olamaz',
     'gs_FiveDigthts' => '5 rakam',
     'gs_SixDigthts' => '6 rakam',
     'gs_RTPStunServerTooltip_example_3' => 'stun.ekiga.net:3478 (Ekiga)',

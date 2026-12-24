@@ -123,6 +123,7 @@ return [
     'gs_ValidateWEBPortNotEqualToAjamTLSPort' => 'HTTP və AJAM portları fərqli olmalıdır',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamPort' => 'HTTPS və AJAM portları fərqli olmalıdır',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamTLSPort' => 'HTTPS və AJAM portları fərqli olmalıdır',
+    'gs_ValidateRTPPortRangeReversed' => 'RTP diapazonunun başlanğıc portu son portdan böyük ola bilməz',
     'gs_SendAnonymousMetrics' => 'Tərtibatçılara qəza haqqında məlumat göndər',
     'gs_RedirectToHttps' => 'HTTPS-ə yönləndir',
     'gs_WebAdminLanguage' => 'Web interfeys dili',

@@ -124,6 +124,7 @@ return [
     'gs_ValidateWEBPortNotEqualToAjamTLSPort' => 'HTTPとAJAMポートは異なる必要があります',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamPort' => 'HTTPSとAJAMポートは異なる必要があります',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamTLSPort' => 'HTTPSとAJAMポートは異なる必要があります',
+    'gs_ValidateRTPPortRangeReversed' => 'RTP範囲の開始ポートは終了ポートより大きくできません',
     'gs_SendAnonymousMetrics' => '開発者にクラッシュ情報を送信',
     'gs_RedirectToHttps' => 'HTTPSにリダイレクト',
     'gs_WebAdminLanguage' => 'ウェブインターフェース言語',

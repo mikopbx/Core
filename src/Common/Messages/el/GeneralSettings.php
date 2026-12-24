@@ -123,6 +123,7 @@ return [
     'gs_ValidateWEBPortNotEqualToAjamTLSPort' => 'Οι πόρτες HTTP και AJAM πρέπει να διαφέρουν',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamPort' => 'Οι πόρτες HTTPS και AJAM πρέπει να διαφέρουν',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamTLSPort' => 'Οι πόρτες HTTPS και AJAM πρέπει να διαφέρουν',
+    'gs_ValidateRTPPortRangeReversed' => 'Η αρχική πόρτα του εύρους RTP δεν μπορεί να είναι μεγαλύτερη από την τελική',
     'gs_SendAnonymousMetrics' => 'Αποστολή πληροφοριών σφαλμάτων στους προγραμματιστές',
     'gs_RedirectToHttps' => 'Ανακατεύθυνση σε HTTPS',
     'gs_WebAdminLanguage' => 'Γλώσσα διεπαφής web',

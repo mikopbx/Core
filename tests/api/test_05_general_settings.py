@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Test suite for General Settings operations (singleton)"""
 import pytest
+import requests
 from conftest import assert_api_success
 
 class TestGeneralSettings:
@@ -125,6 +126,31 @@ class TestGeneralSettings:
                 print(f"✓ Port validation rejected invalid value")
             else:
                 raise
+
+    def test_08b_reversed_rtp_range_is_rejected(self, api_client):
+        """#1514: RTPPortFrom greater than RTPPortTo is rejected and nothing is saved"""
+        def stored():
+            settings = api_client.get('general-settings')['data']['settings']
+            return int(settings['RTPPortFrom']), int(settings['RTPPortTo']), settings['Name']
+
+        before = stored()
+        port_from, port_to, _ = before
+        assert port_from < port_to, f"Unexpected stored RTP range: {before}"
+
+        for ports in (
+            {'RTPPortFrom': port_to, 'RTPPortTo': port_from},
+            {'RTPPortFrom': port_to + 1},
+            {'RTPPortTo': port_from - 1},
+        ):
+            with pytest.raises(requests.exceptions.HTTPError) as error:
+                api_client.patch('general-settings', {'settings': {'Name': 'Must not be saved', **ports}})
+            assert error.value.response.status_code == 422, f"{ports}: {error.value}"
+            assert stored() == before, f"Settings changed after the rejected request {ports}"
+
+        # A valid pair is still accepted
+        response = api_client.patch(
+            'general-settings', {'settings': {'RTPPortFrom': port_from, 'RTPPortTo': port_to}})
+        assert_api_success(response, "Valid RTP range was rejected")
 
     def test_09_validate_extension_length(self, api_client):
         """Validate extension length constraints"""

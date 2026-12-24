@@ -190,6 +190,15 @@ const generalSettingsModify = {
                 },
             ],
         },
+        RTPPortTo: {
+            identifier: 'RTPPortTo',
+            rules: [
+                {
+                    type: 'rtpPortRange',
+                    prompt: globalTranslate.gs_ValidateRTPPortRangeReversed,
+                },
+            ],
+        },
         SIPAuthPrefix: {
             identifier: 'SIPAuthPrefix',
             rules: [
@@ -1594,6 +1603,13 @@ const generalSettingsModify = {
         Form.initialize();
     }
 };
+
+/**
+ * Custom form validation rule: the first RTP port must not be greater than the last one.
+ * @param {string} value - The last port of the range
+ * @returns {boolean} - True if the range is not reversed
+ */
+$.fn.form.settings.rules.rtpPortRange = (value) => Number($('#RTPPortFrom').val()) <= Number(value);
 
 // When the document is ready, initialize the generalSettings management interface.
 $(document).ready(() => {

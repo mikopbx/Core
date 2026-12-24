@@ -954,6 +954,7 @@ return [
     'gs_ValidateWEBPortNotEqualToAjamTLSPort' => 'พอร์ต HTTP และ AJAM ต้องแตกต่างกัน',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamPort' => 'พอร์ต HTTPS และ AJAM ต้องแตกต่างกัน',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamTLSPort' => 'พอร์ต HTTPS และ AJAM ต้องแตกต่างกัน',
+    'gs_ValidateRTPPortRangeReversed' => 'พอร์ตเริ่มต้นของช่วง RTP ต้องไม่มากกว่าพอร์ตสิ้นสุด',
     'gs_SendAnonymousMetrics' => 'ส่งรายงานข้อผิดพลาดไปยังนักพัฒนา',
     'gs_LoadingCodecs' => 'กำลังโหลดตัวแปลงสัญญาณ...',
     'gs_DeleteAllModalWarningDescription' => 'หลังจากยืนยันแล้ว การตั้งค่า ผู้ใช้ ประวัติการโทร และการบันทึกการโทรทั้งหมดจะถูกลบออก ระบบจะถูกคืนค่าเป็นการตั้งค่าจากโรงงาน',

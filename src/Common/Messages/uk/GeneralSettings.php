@@ -573,6 +573,7 @@ return [
     'gs_ValidateWEBPortNotEqualToAjamTLSPort' => 'Порти HTTP та AJAM повинні відрізнятися',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamPort' => 'Порти HTTPS та AJAM повинні відрізнятися',
     'gs_ValidateWEBHTTPSPortNotEqualToAjamTLSPort' => 'Порти HTTPS та AJAM повинні відрізнятися',
+    'gs_ValidateRTPPortRangeReversed' => 'Початковий порт діапазону RTP не може бути більшим за кінцевий',
     'gs_RedirectToHttps' => 'Редирект на HTTPS',
     'gs_CodecsTab' => 'Аудіо/Відео кодеки',
     'gs_CodecsOrder' => 'Пріоритет використання кодеків',
