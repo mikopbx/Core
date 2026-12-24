@@ -19,7 +19,7 @@ class ReloadPBXCoreAction implements ReloadActionInterface
      */
     public function execute(array $parameters = []): void
     {
-        SIPConf::reload();
+        $sipApplied = SIPConf::reload();
         IAXConf::reload();
         ExtensionsConf::reload();
 
@@ -27,5 +27,10 @@ class ReloadPBXCoreAction implements ReloadActionInterface
         FeaturesConf::reload();
         AsteriskConf::reload();
         IndicationConf::reload();
+
+        // Last: a queue failure here must not skip the reloads above
+        if (!$sipApplied) {
+            ReloadPJSIPAction::scheduleRetry();
+        }
     }
 }

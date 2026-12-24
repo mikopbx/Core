@@ -22,8 +22,12 @@ namespace MikoPBX\Tests\Core\Asterisk\Configs;
 use MikoPBX\Common\Models\Sip;
 use MikoPBX\Common\Providers\RedisClientProvider;
 use MikoPBX\Core\Asterisk\Configs\SIPConf;
+use MikoPBX\Core\System\BeanstalkClient;
 use MikoPBX\Core\System\Directories;
+use MikoPBX\Core\Workers\Libs\WorkerModelsEvents\Actions\ReloadPJSIPAction;
+use MikoPBX\Core\Workers\WorkerModelsEvents;
 use MikoPBX\Tests\Unit\AbstractUnitTest;
+use Pheanstalk\Values\TubeName;
 
 class SIPConfTest extends AbstractUnitTest
 {
@@ -79,6 +83,58 @@ class SIPConfTest extends AbstractUnitTest
             rename("$aclConf.bak", $aclConf);
             file_put_contents($hashFile, $oldHash);
         }
+    }
+
+    /**
+     * Issue #1516: monit refuses every command while its socket is missing. The restart must
+     * stay pending and the running Asterisk must be left alone.
+     */
+    public function testRefusedMonitRestartStaysPending(): void
+    {
+        $hashFile = Directories::getDir(Directories::CORE_VAR_ETC_DIR) . '/topology_hash';
+        $pidFile  = '/var/asterisk/run/asterisk.pid';
+        $socket   = '/var/run/monit.sock';
+        $oldHash  = (string)file_get_contents($hashFile);
+        $pid      = file_get_contents($pidFile);
+        rename($socket, "$socket.bak");
+        try {
+            file_put_contents($hashFile, 'stale');
+            $this->assertFalse(SIPConf::reload());
+            $this->assertTrue((new SIPConf())->needAsteriskRestart());
+            $this->assertSame($pid, file_get_contents($pidFile));
+        } finally {
+            rename("$socket.bak", $socket);
+            file_put_contents($hashFile, $oldHash);
+        }
+    }
+
+    /**
+     * Issue #1516: a failed reload queues a delayed retry, but not forever.
+     */
+    public function testRetriesAreBounded(): void
+    {
+        $queue = new \ReflectionProperty(BeanstalkClient::class, 'queue');
+        $pheanstalk = $queue->getValue(new BeanstalkClient());
+        $tube = new TubeName(str_replace('\\', '-', WorkerModelsEvents::class));
+        $pheanstalk->useTube($tube);
+        $retry = static function (array $parameters) use ($pheanstalk): ?array {
+            ReloadPJSIPAction::scheduleRetry($parameters);
+            $job = $pheanstalk->peekDelayed();
+            if ($job === null) {
+                return null;
+            }
+            $pheanstalk->delete($job);
+            return json_decode(unserialize($job->getData(), ['allowed_classes' => false]), true)['parameters'];
+        };
+
+        $sets = [];
+        for ($i = 1; $i <= 3; $i++) {
+            $sets = [$retry($sets)];
+            $this->assertSame([['sipReloadRetry' => $i]], $sets);
+        }
+        $this->assertNull($retry($sets), 'the last retry must not queue another one');
+        $sets[] = ['model' => Sip::class];
+        $this->assertSame(['sipReloadRetry' => 1], $retry($sets), 'a new change starts over');
     }
 
     /**

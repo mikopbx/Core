@@ -3655,21 +3655,24 @@ class SIPConf extends AsteriskConfigClass
      * paths writing the same file at the same wall-clock moment would let
      * Asterisk module-reload a half-flushed config — see code-review
      * item Critical-1.
+     *
+     * @return bool False when the cycle failed or a required restart was refused.
      */
-    public static function reload(): void
+    public static function reload(): bool
     {
         $di = \Phalcon\Di\Di::getDefault();
         if ($di === null) {
-            return;
+            return false;
         }
 
         $locked = false;
+        $applied = false;
         try {
             $di->get(MutexProvider::SERVICE_NAME)->synchronized(
                 self::MUTEX_ASTERISK_RELOAD,
-                static function () use (&$locked): void {
+                static function () use (&$locked, &$applied): void {
                     $locked = true;
-                    self::reloadUnderLock();
+                    $applied = self::reloadUnderLock();
                 },
                 timeout: 10,
                 ttl: 30
@@ -3683,6 +3686,7 @@ class SIPConf extends AsteriskConfigClass
                 $locked ? LOG_ERR : LOG_WARNING
             );
         }
+        return $applied;
     }
 
     /**
@@ -3692,8 +3696,10 @@ class SIPConf extends AsteriskConfigClass
      * Callers MUST hold MUTEX_ASTERISK_RELOAD for the duration of this call. The
      * single caller is the closure inside {@see self::reload()} itself —
      * external callers go through `reload()` to acquire the lock first.
+     *
+     * @return bool False when monit refused the required restart.
      */
-    private static function reloadUnderLock(): void
+    private static function reloadUnderLock(): bool
     {
         // Top-level reset so a stale Redis miss cached by a previous
         // generation in the same long-lived process cannot leak into
@@ -3709,16 +3715,20 @@ class SIPConf extends AsteriskConfigClass
         $acl = new AclConf();
         $acl->generateConfig();
 
-        $asterisk = Util::which('asterisk');
-        if ($needRestart === false) {
-            Processes::mwExec("$asterisk -rx 'module reload acl'");
-            Processes::mwExec("$asterisk -rx 'core reload'");
-        } else {
+        if ($needRestart) {
             SystemMessages::sysLogMsg('SIP RELOAD', 'Need reload asterisk', LOG_INFO);
-            PbxConf::safeRestart(hangupChannels: true);
-            // #1449: a failure above keeps the restart pending. A slow start does not:
-            // monit owns it, and an unsaved hash would drop calls on every reload.
-            $sip->saveTopologyHash();
+            if (PbxConf::safeRestart(hangupChannels: true)) {
+                // #1449: a failure above keeps the restart pending. A slow start does not:
+                // monit owns it, and an unsaved hash would drop calls on every reload.
+                $sip->saveTopologyHash();
+                return true;
+            }
         }
+
+        // Also after a refused restart (#1516): other SIP changes must still apply
+        $asterisk = Util::which('asterisk');
+        Processes::mwExec("$asterisk -rx 'module reload acl'");
+        Processes::mwExec("$asterisk -rx 'core reload'");
+        return !$needRestart;
     }
 }
