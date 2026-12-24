@@ -171,6 +171,8 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
 
         // Session generation: rolling it back would revive revoked sessions (#1235)
         $readOnlySettings[] = PbxSettings::AUTH_EPOCH;
+        // Set by the factory reset, removed at boot
+        $readOnlySettings[] = PbxSettings::API_KEYS_LOCKED;
 
         return $readOnlySettings;
     }

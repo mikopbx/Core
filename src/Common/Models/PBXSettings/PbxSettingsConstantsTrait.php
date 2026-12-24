@@ -308,6 +308,8 @@ trait PbxSettingsConstantsTrait
     public const string JWT_SECRET = 'JWTSecret';
     /** @FieldType('integer') */
     public const string AUTH_EPOCH = 'AuthEpoch'; // Admin session generation, see AuthEpoch (#1235)
+    /** @FieldType('boolean') */
+    public const string API_KEYS_LOCKED = 'ApiKeysLocked'; // No new API keys until the reboot, set by the factory reset
     /** @FieldType('string') */
     public const string WWW_ENCRYPTION_KEY = 'WWWEncryptionKey';
 

@@ -21,7 +21,6 @@
 namespace MikoPBX\PBXCoreREST\Lib\System;
 
 use MikoPBX\Common\Library\Auth\AuthEpoch;
-use MikoPBX\Common\Models\ApiKeys;
 use MikoPBX\Common\Models\AsteriskManagerUsers;
 use MikoPBX\Common\Models\AsteriskRestUsers;
 use MikoPBX\Common\Models\CallQueueMembers;
@@ -117,6 +116,24 @@ class RestoreDefaultSettingsAction extends Injectable
             $res->messages['error'][] = 'Factory reset aborted: failed to revoke admin sessions';
             $res->httpCode = 500;
             // The delete-all modal restores itself only on a failed final stage
+            self::publishEvent(SystemMaintenanceEvents::DELETE_ALL_STAGE_FINAL, [
+                'progress' => 100,
+                'result' => false,
+                'messages' => $res->messages['error'],
+            ]);
+            return $res;
+        }
+
+        // API keys go first: if they cannot be deleted, stop while the other data is still in place.
+        $keysError = '';
+        if (!self::deleteApiKeys($keysError)) {
+            SystemMessages::sysLogMsg(
+                __METHOD__,
+                'Factory reset aborted: failed to delete API keys: ' . $keysError,
+                LOG_ERR
+            );
+            $res->messages['error'][] = 'Factory reset aborted: failed to delete API keys';
+            $res->httpCode = 500;
             self::publishEvent(SystemMaintenanceEvents::DELETE_ALL_STAGE_FINAL, [
                 'progress' => 100,
                 'result' => false,
@@ -242,6 +259,7 @@ class RestoreDefaultSettingsAction extends Injectable
             PbxSettings::WEB_ADMIN_PASSWORD,
             PbxSettings::WEB_ADMIN_LANGUAGE,
             PbxSettings::AUTH_EPOCH,             // Never go back to an older session generation
+            PbxSettings::API_KEYS_LOCKED,        // Removed at boot, see deleteApiKeys()
         ];
         foreach ($defaultValues as $key => $defaultValue) {
             if (in_array($key, $fixedKeys, true)) {
@@ -485,7 +503,6 @@ class RestoreDefaultSettingsAction extends Injectable
             [Iax::class => ''], // All IAX providers
             [AsteriskManagerUsers::class => ''],
             [AsteriskRestUsers::class => ''], // All ARI users
-            [ApiKeys::class => ''], // All Bearer tokens
             [UserPasskeys::class => ''], // All WebAuthn passkeys
             [Extensions::class => 'type="' . Extensions::TYPE_IVR_MENU . '"'],  // IVR Menu
             [Extensions::class => 'type="' . Extensions::TYPE_CONFERENCE . '"'],  // CONFERENCE
@@ -543,9 +560,38 @@ class RestoreDefaultSettingsAction extends Injectable
             }
         }
         // FirewallRules will be automatically deleted due to CASCADE relation with NetworkFilters
+    }
 
-        // Clear Bearer tokens cache after deleting all tokens
+    /**
+     * Deletes all API keys and locks the creation of new ones until the reboot, both or neither.
+     *
+     * The REST API keeps working during the reset. ApiKeys::beforeSave() checks the lock,
+     * SystemLoader removes it at boot.
+     *
+     * @param string $error Set to the reason of a failure
+     * @return bool False when nothing was changed
+     */
+    public static function deleteApiKeys(string &$error = ''): bool
+    {
+        $db = Di::getDefault()->get('db');
+        try {
+            $db->begin();
+            // Raw SQL: the first statement is a write, so SQLite waits for busy_timeout (#1503)
+            $db->execute('DELETE FROM m_ApiKeys');
+            $messages = [];
+            if (!PbxSettings::setValueByKey(PbxSettings::API_KEYS_LOCKED, '1', $messages)) {
+                throw new \RuntimeException(implode('; ', $messages) ?: 'save failed');
+            }
+            $db->commit();
+        } catch (\Throwable $e) {
+            while ($db->isUnderTransaction()) {
+                $db->rollback();
+            }
+            $error = $e->getMessage();
+            return false;
+        }
         TokenValidationService::clearCache();
+        return true;
     }
 
     /**
