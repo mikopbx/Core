@@ -47,15 +47,16 @@ class DeleteRecordAction extends AbstractDeleteAction
     public static function main(string $id): PBXApiResult
     {
         // Use standard delete execution from parent class
-        return self::executeStandardDelete(
+        $res = self::executeStandardDelete(
             ApiKeys::class,
             $id,
             'API key',                          // Entity type for logging
-            'API key not found',                // Not found message
-            function($apiKey) {                 // Additional cleanup callback
-                // Clear validation cache for all tokens before deletion
-                TokenValidationService::clearCache();
-            }
+            'API key not found'                 // Not found message
         );
+
+        // After the commit: a lookup before it would cache the old record again
+        TokenValidationService::clearCache();
+
+        return $res;
     }
 }

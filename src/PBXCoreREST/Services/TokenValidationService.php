@@ -45,6 +45,7 @@ class TokenValidationService
     private const int CACHE_TTL = 300; // 5 minutes
     private const int INVALID_TOKEN_CACHE_TTL = 60; // 1 minute for invalid tokens (DoS protection)
     private const string INVALID_TOKEN_MARKER = 'INVALID';
+    private const string CACHE_GENERATION_KEY = 'bearer_tokens:generation';
     private const string LAST_USED_BUFFER_KEY = 'bearer_tokens:last_used:';
     private const int LAST_USED_SYNC_INTERVAL = 60; // Sync to DB every minute
     
@@ -79,8 +80,11 @@ class TokenValidationService
             return new TokenValidationResult(false, null, 'No Bearer token provided');
         }
 
-        // Try to get from cache first
-        $cacheKey = self::CACHE_KEY_PREFIX . md5($providedToken);
+        // Try to get from cache first. The generation is read before the database lookup, so a lookup
+        // that overlaps clearCache() stores its result under the previous generation. Redis may evict
+        // the generation key; a new one is started then, so older entries stay unreachable.
+        $generation = $this->cache->get(self::CACHE_GENERATION_KEY) ?? self::startCacheGeneration($this->cache);
+        $cacheKey = self::CACHE_KEY_PREFIX . $generation . md5($providedToken);
         $cachedData = $this->cache->get($cacheKey);
 
         // Check if this is a cached invalid token (DoS protection)
@@ -377,7 +381,8 @@ class TokenValidationService
      * Clear cache for all Bearer tokens
      *
      * Note: We clear all tokens because we don't track token->hash mapping.
-     * This is called when API keys are created, updated, or deleted.
+     * Starts a new cache generation; entries of the previous one are not read again and expire by TTL.
+     * Call it after API keys are created, updated, or deleted and the change is committed.
      *
      * @return void
      */
@@ -390,11 +395,21 @@ class TokenValidationService
 
         $cache = $di->getShared(ManagedCacheProvider::SERVICE_NAME);
 
-        // Clear all cached tokens (both valid and invalid)
-        $keys = $cache->getKeys(self::CACHE_KEY_PREFIX . '*');
-        foreach ($keys as $key) {
-            $cache->delete($key);
-        }
+        self::startCacheGeneration($cache);
+    }
+
+    /**
+     * Start a new cache generation
+     *
+     * @param \Phalcon\Cache\Adapter\AdapterInterface $cache
+     * @return string
+     */
+    private static function startCacheGeneration(\Phalcon\Cache\Adapter\AdapterInterface $cache): string
+    {
+        $generation = bin2hex(random_bytes(8));
+        $cache->set(self::CACHE_GENERATION_KEY, $generation);
+
+        return $generation;
     }
 }
 
