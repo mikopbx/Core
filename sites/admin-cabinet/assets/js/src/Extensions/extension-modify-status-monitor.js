@@ -304,13 +304,13 @@ const ExtensionModifyStatusMonitor = {
             const rtt = device.rtt !== null && device.rtt !== undefined 
                 ? ` (${device.rtt.toFixed(2)} ms)` 
                 : '';
-            const id = `${userAgent}|${ip}`;
+            const id = SecurityUtils.escapeHtml(`${userAgent}|${ip}`);
             
             devicesHtml += `
                 <div class="item" data-id="${id}">
                     <div class="ui teal label">
-                        ${userAgent}
-                        <div class="detail">${ipDisplay}${rtt}</div>
+                        ${SecurityUtils.escapeHtml(userAgent)}
+                        <div class="detail">${SecurityUtils.escapeHtml(ipDisplay)}${rtt}</div>
                     </div>
                 </div>
             `;
@@ -337,8 +337,7 @@ const ExtensionModifyStatusMonitor = {
             if (!dataId) return;
 
             // Extract IP from data-id (format: "UserAgent|IP")
-            const parts = dataId.split('|');
-            const ip = parts[1];
+            const ip = dataId.slice(dataId.lastIndexOf('|') + 1);
 
             if (!ip || ip === '-') return;
 
@@ -416,7 +415,9 @@ const ExtensionModifyStatusMonitor = {
         let historyHtml = '<div class="ui divided list">';
 
         Object.entries(deviceGroups).forEach(([deviceKey, sessions], deviceIndex) => {
-            const [userAgent, ip] = deviceKey.split('|');
+            const separator = deviceKey.lastIndexOf('|');
+            const userAgent = deviceKey.slice(0, separator);
+            const ip = deviceKey.slice(separator + 1);
             const deviceName = userAgent || 'Unknown Device';
             const deviceIP = (ip && ip !== 'Unknown') ? ip : '';
             const deviceId = `device-${deviceIndex}`;
@@ -445,8 +446,8 @@ const ExtensionModifyStatusMonitor = {
                         <div class="ui small header">
                             <i class="mobile alternate icon"></i>
                             <div class="content">
-                                ${deviceName}
-                                ${deviceIP ? `<span style="color: grey; font-size:0.7em;">${deviceIP}</span>` : ''}
+                                ${SecurityUtils.escapeHtml(deviceName)}
+                                ${deviceIP ? `<span style="color: grey; font-size:0.7em;">${SecurityUtils.escapeHtml(deviceIP)}</span>` : ''}
                                 ${countryFlagHtml}
                             </div>
                         </div>
