@@ -55,6 +55,16 @@ class ApiKeyPermissionChecker
     ];
 
     /**
+     * Custom methods served over POST that only read data, so `read` is enough.
+     *
+     * Matched exactly on the normalized path; every other POST requires `write`.
+     */
+    private const array READ_ONLY_POST_METHODS = [
+        '/api/v3/syslog:getLogFromFile',
+        '/api/v3/syslog:getLogTimeRange',
+    ];
+
+    /**
      * Cache for logging availability check
      * Null = not yet checked, true = available, false = not available
      */
@@ -67,7 +77,8 @@ class ApiKeyPermissionChecker
      * 2. Parse allowed_paths JSON to get path → action mapping
      * 3. Normalize request path (remove query params, trailing slash)
      * 4. Convert request path to base resource path (remove ID if present)
-     * 5. Map HTTP method to ActionType (GET → READ, POST/PUT/DELETE/PATCH → WRITE)
+     * 5. Map HTTP method to ActionType (GET → READ, POST/PUT/DELETE/PATCH → WRITE,
+     *    except READ_ONLY_POST_METHODS → READ)
      * 6. Check if path exists in permissions
      * 7. Validate action hierarchy (write includes read)
      *
@@ -172,7 +183,9 @@ class ApiKeyPermissionChecker
 
         // STEP 7: Map HTTP method to required action type
         // WHY: Different HTTP methods require different permission levels
-        $requestedAction = $this->methodToAction($httpMethod);
+        $requestedAction = self::isReadOnlyPostMethod($httpMethod, $normalizedPath)
+            ? ActionType::READ
+            : $this->methodToAction($httpMethod);
 
         // STEP 8: Check action hierarchy
         // WHY: write includes read, admin includes everything
@@ -203,6 +216,19 @@ class ApiKeyPermissionChecker
         }
 
         return $allowed;
+    }
+
+    /**
+     * Whether the request is a POST custom method that only reads data
+     *
+     * @param string $httpMethod HTTP method
+     * @param string $normalizedPath Path without query, /pbxcore prefix and trailing slash
+     * @return bool True if `read` permission is enough
+     */
+    public static function isReadOnlyPostMethod(string $httpMethod, string $normalizedPath): bool
+    {
+        return strtoupper($httpMethod) === 'POST'
+            && in_array($normalizedPath, self::READ_ONLY_POST_METHODS, true);
     }
 
     /**
