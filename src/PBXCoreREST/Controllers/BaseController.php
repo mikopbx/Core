@@ -42,6 +42,15 @@ use Throwable;
 class BaseController extends Controller
 {
     /**
+     * GHSA-234v-gcqg-6x79: the queue lives in the Redis instance that also holds sessions and bans,
+     * so an anonymous request may only add a small job. Measured on the encoded envelope.
+     */
+    public const int MAX_ANONYMOUS_JOB_BYTES = 64 * 1024;
+
+    /** Module webhooks are larger, and their envelope carries the body twice */
+    public const int MAX_ANONYMOUS_MODULE_JOB_BYTES = 256 * 1024;
+
+    /**
      * Send a request to the backend worker.
      *
      * @param string $processor The name of the processor.
@@ -101,10 +110,28 @@ class BaseController extends Controller
                 return;
             }
 
+            $job = self::encodeJob($requestMessage);
+            if ($job === null) {
+                $this->response->setPayloadError('Invalid request encoding', 400);
+                return;
+            }
+            if (
+                $this->isAnonymousRequest()
+                && self::isAnonymousJobTooLarge(strlen($job), $requestMessage['processor'])
+            ) {
+                SystemMessages::sysLogMsg(
+                    static::class,
+                    "Anonymous request {$actionName} rejected: job of " . strlen($job) . ' bytes',
+                    LOG_NOTICE
+                );
+                $this->response->setPayloadError('Request body too large', 413);
+                return;
+            }
+
             // Push request to queue
             $redis->clearLastError();
             try {
-                $pushResult = $redis->rpush(WorkerApiCommands::REDIS_API_QUEUE, json_encode($requestMessage));
+                $pushResult = $redis->rpush(WorkerApiCommands::REDIS_API_QUEUE, $job);
             } catch (\RedisException $e) {
                 // #1171: an error reply (OOM, READONLY) means Redis rejected the job; a lost reply
                 // (read timeout, dropped connection) may have queued it, so it must not look retryable.
@@ -348,7 +375,8 @@ class BaseController extends Controller
             'asyncChannelId' => ''
         ];
 
-        if ($this->request->isAsyncRequest()) {
+        // An async job does not hold a php-fpm child, so anonymous ones could pile up in the queue
+        if ($this->request->isAsyncRequest() && !$this->isAnonymousRequest()) {
             $requestMessage['async'] = true;
             $requestMessage['asyncChannelId'] = $this->request->getAsyncRequestChannelId();
         }
@@ -420,6 +448,42 @@ class BaseController extends Controller
         }
 
         return array($requestMessage['debug'], $requestMessage);
+    }
+
+    /**
+     * Neither a valid JWT or API key, nor a local process
+     */
+    private function isAnonymousRequest(): bool
+    {
+        return $this->request->getJwtPayload() === null
+            && $this->request->getTokenInfo() === null
+            && !$this->request->isLocalHostRequest();
+    }
+
+    /**
+     * Queue envelope of a request. Non-ASCII text stays unescaped: `\uXXXX` would triple it
+     * and count against the limit of an anonymous request.
+     *
+     * @param array<string, mixed> $requestMessage
+     * @return string|null null when the request is not valid UTF-8
+     */
+    public static function encodeJob(array $requestMessage): ?string
+    {
+        $job = json_encode($requestMessage, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        return $job === false ? null : $job;
+    }
+
+    /**
+     * Whether the queue envelope of an anonymous request is over its limit
+     */
+    public static function isAnonymousJobTooLarge(int $bytes, string $processor): bool
+    {
+        $limit = $processor === PbxExtensionsProcessor::class
+            ? self::MAX_ANONYMOUS_MODULE_JOB_BYTES
+            : self::MAX_ANONYMOUS_JOB_BYTES;
+
+        return $bytes > $limit;
     }
 
     /**

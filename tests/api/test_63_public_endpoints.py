@@ -309,6 +309,18 @@ class TestPublicEndpointsMethodLevel:
 
         print(f"✓ Method-level PUBLIC: user-page-tracker:pageLeave is public")
 
+    @pytest.mark.parametrize('as_multipart', [False, True], ids=['json', 'multipart'])
+    def test_09_oversized_anonymous_request_is_not_queued(self, as_multipart):
+        """GHSA-234v-gcqg-6x79: an anonymous request may only add a small job to the queue"""
+        client = MikoPBXClient(API_URL)
+        fields = {'login': 'admin', 'password': 'wrong', 'padding': 'A' * 100000}
+        body = {'files': {k: (None, v) for k, v in fields.items()}} if as_multipart else {'data': fields}
+
+        response = client.session.post(f"{API_URL}/auth:login", verify=False, **body)
+
+        assert response.status_code == 413, \
+            f"Oversized anonymous request should get 413, got {response.status_code}"
+
 
 class TestPublicEndpointsNegative:
     """

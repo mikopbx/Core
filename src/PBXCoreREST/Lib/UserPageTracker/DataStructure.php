@@ -149,7 +149,7 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             'pageName' => [
                 'type' => 'string',
                 'description' => 'rest_schema_upt_page_name',
-                'maxLength' => 255,
+                'maxLength' => UserPageTrackerLib::MAX_PAGE_NAME_LENGTH,
                 'sanitize' => 'string',
                 'required' => true,
                 'example' => 'extensions-index'
@@ -157,9 +157,9 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             'expire' => [
                 'type' => 'integer',
                 'description' => 'rest_schema_upt_expire',
-                'minimum' => 60,
-                'maximum' => 86400,
-                'default' => 300,
+                'minimum' => 1,
+                'maximum' => UserPageTrackerLib::MAX_EXPIRE,
+                'default' => UserPageTrackerLib::MAX_EXPIRE,
                 'sanitize' => 'int',
                 'example' => 300
             ],

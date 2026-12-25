@@ -66,17 +66,6 @@ class WorkerStatusMonitor extends WorkerRedisBase
     // ─── Common ──────────────────────────────────────────────────────────
     private const int ERROR_BACKOFF_INTERVAL = 30;
 
-    private const array EXTENSION_PAGES = [
-        'AdminCabinet/Extensions/index',
-        'AdminCabinet/Extensions/modify',
-    ];
-
-    private const array PROVIDER_PAGES = [
-        'AdminCabinet/Providers/index',
-        'AdminCabinet/Providers/modifysip',
-        'AdminCabinet/Providers/modifyiax',
-    ];
-
     private ?UserPageTrackerLib $pageTracker = null;
 
     // Independent timers for each task
@@ -145,7 +134,7 @@ class WorkerStatusMonitor extends WorkerRedisBase
 
     private function checkAuthFailures(): void
     {
-        $interval = $this->hasActiveViewers(self::EXTENSION_PAGES)
+        $interval = $this->hasActiveViewers(UserPageTrackerLib::EXTENSION_PAGES)
             ? self::AUTH_ACTIVE_INTERVAL
             : self::AUTH_IDLE_INTERVAL;
 
@@ -204,7 +193,7 @@ class WorkerStatusMonitor extends WorkerRedisBase
         if ($this->hasProviderProblems()) {
             return self::PROVIDER_PROBLEM_INTERVAL;
         }
-        if ($this->hasActiveViewers(self::PROVIDER_PAGES)) {
+        if ($this->hasActiveViewers(UserPageTrackerLib::PROVIDER_PAGES)) {
             return self::PROVIDER_ACTIVE_INTERVAL;
         }
         if ($this->hasRecentProviderChanges()) {
@@ -253,7 +242,7 @@ class WorkerStatusMonitor extends WorkerRedisBase
 
     private function checkExtensionStatuses(): void
     {
-        $interval = $this->hasActiveViewers(self::EXTENSION_PAGES)
+        $interval = $this->hasActiveViewers(UserPageTrackerLib::EXTENSION_PAGES)
             ? self::EXT_ACTIVE_INTERVAL
             : self::EXT_IDLE_INTERVAL;
 

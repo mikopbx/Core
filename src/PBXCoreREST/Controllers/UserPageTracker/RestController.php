@@ -22,6 +22,7 @@ namespace MikoPBX\PBXCoreREST\Controllers\UserPageTracker;
 use MikoPBX\PBXCoreREST\Controllers\BaseRestController;
 use MikoPBX\PBXCoreREST\Lib\UserPageTrackerProcessor;
 use MikoPBX\PBXCoreREST\Lib\UserPageTracker\DataStructure;
+use MikoPBX\PBXCoreREST\Lib\UserPageTracker\UserPageTrackerLib;
 use MikoPBX\PBXCoreREST\Attributes\{
     ApiResource,
     ApiOperation,
@@ -81,6 +82,43 @@ class RestController extends BaseRestController
     protected string $processorClass = UserPageTrackerProcessor::class;
 
     /**
+     * GHSA-234v-gcqg-6x79: the page name becomes part of Redis key names and the whole request is
+     * written to the Redis job queue, so it is checked before it is queued.
+     */
+    public function sendRequestToBackendWorker(
+        string $processor,
+        string $actionName,
+        mixed $payload = null,
+        string $moduleName = '',
+        int $maxTimeout = 30,
+        int $priority = 0
+    ): void {
+        $pageName = $payload['pageName'] ?? null;
+        if (
+            !is_string($pageName)
+            || $pageName === ''
+            || strlen($pageName) > UserPageTrackerLib::MAX_PAGE_NAME_LENGTH
+        ) {
+            $this->response->setPayloadError('Invalid pageName', 422);
+            return;
+        }
+
+        // Every admin page reports itself; only the tracked ones are worth a job
+        if (!UserPageTrackerLib::isTrackedPage($pageName)) {
+            $this->response->setPayloadSuccess(['result' => true, 'data' => [], 'messages' => []]);
+            return;
+        }
+
+        // Only known fields: any other one would reach the queue with its full size
+        $data = ['pageName' => $pageName];
+        if (is_numeric($payload['expire'] ?? null)) {
+            $data['expire'] = (int)$payload['expire'];
+        }
+
+        parent::sendRequestToBackendWorker($processor, $actionName, $data, $moduleName, $maxTimeout, $priority);
+    }
+
+    /**
      * Record a page view event
      *
      * Tracks when a user opens or navigates to a specific page in the admin interface.
@@ -103,6 +141,7 @@ class RestController extends BaseRestController
     #[ApiResponse(200, 'rest_response_200_page_tracked')]
     #[ApiResponse(400, 'rest_response_400_bad_request', 'PBXApiResult')]
     #[ApiResponse(401, 'rest_response_401_unauthorized', 'PBXApiResult')]
+    #[ApiResponse(422, 'rest_response_422_validation_error', 'PBXApiResult')]
     #[ApiResponse(500, 'rest_response_500_error', 'PBXApiResult')]
     public function pageView(): void
     {
@@ -131,6 +170,7 @@ class RestController extends BaseRestController
     #[ApiResponse(200, 'rest_response_200_page_untracked')]
     #[ApiResponse(400, 'rest_response_400_bad_request', 'PBXApiResult')]
     #[ApiResponse(401, 'rest_response_401_unauthorized', 'PBXApiResult')]
+    #[ApiResponse(422, 'rest_response_422_validation_error', 'PBXApiResult')]
     #[ApiResponse(500, 'rest_response_500_error', 'PBXApiResult')]
     public function pageLeave(): void
     {

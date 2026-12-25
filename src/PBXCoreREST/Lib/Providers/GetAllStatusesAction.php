@@ -52,13 +52,6 @@ use Throwable;
  */
 class GetAllStatusesAction extends AbstractProviderStatusAction
 {
-    // Provider pages tracked for EventBus publishing
-    private const PROVIDER_PAGES = [
-        'AdminCabinet/Providers/index',
-        'AdminCabinet/Providers/modifysip',
-        'AdminCabinet/Providers/modifyiax'
-    ];
-    
     /**
      * Gets current provider statuses and publishes them to EventBus
      *
@@ -288,7 +281,7 @@ class GetAllStatusesAction extends AbstractProviderStatusAction
         try {
             // Check if there are active users on provider pages
             $pageTracker = new UserPageTrackerLib();
-            $hasActiveUsers = $pageTracker->hasActiveViewers(self::PROVIDER_PAGES);
+            $hasActiveUsers = $pageTracker->hasActiveViewers(UserPageTrackerLib::PROVIDER_PAGES);
             
             if (!$hasActiveUsers) {
                 return; // No need to publish if no one is watching

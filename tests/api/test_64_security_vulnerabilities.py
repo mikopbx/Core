@@ -868,15 +868,15 @@ class TestWafBodyScanMethods:
         try:
             response = self._send(
                 api_client, 'POST', 'user-page-tracker:pageView',
-                {'pageName': 'waf-1161-check', 'expire': 1}, form,
+                {'pageName': 'AdminCabinet/Extensions/index', 'expire': 1}, form,
             )
             assert response.status_code == HTTP_OK, response.text[:200]
             assert response.json()['result'] is True
-            assert response.json()['data']['pageName'] == 'waf-1161-check'
+            assert response.json()['data']['pageName'] == 'AdminCabinet/Extensions/index'
         finally:
             response = self._send(
                 api_client, 'POST', 'user-page-tracker:pageLeave',
-                {'pageName': 'waf-1161-check'}, form,
+                {'pageName': 'AdminCabinet/Extensions/index'}, form,
             )
             assert response.status_code == HTTP_OK, response.text[:200]
             assert response.json()['result'] is True

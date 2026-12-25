@@ -38,6 +38,19 @@ use Phalcon\Encryption\Security\Random;
  */
 class AuthenticationStartAction
 {
+    private const int MAX_LENGTH = 255;
+
+    /**
+     * GHSA-234v-gcqg-6x79: the origin of an anonymous client is kept in Redis, so only
+     * `scheme://host[:port]` of a bounded length is accepted, as `window.location.origin` gives it.
+     */
+    public static function isValidOrigin(mixed $origin): bool
+    {
+        return is_string($origin)
+            && strlen($origin) <= self::MAX_LENGTH
+            && preg_match('#^https?://[A-Za-z0-9._\-\[\]:%]+$#D', $origin) === 1;
+    }
+
     /**
      * Start WebAuthn authentication
      *
@@ -56,8 +69,13 @@ class AuthenticationStartAction
         $login = $data['login'] ?? '';
         $origin = $data['origin'] ?? '';
 
-        if (empty($origin)) {
+        if (!self::isValidOrigin($origin)) {
             $res->messages['error'][] = TranslationProvider::translate('pk_OriginRequired');
+            return $res;
+        }
+
+        if (!is_string($login) || strlen($login) > self::MAX_LENGTH) {
+            $res->messages['error'][] = TranslationProvider::translate('pk_NoPasskeysFound');
             return $res;
         }
 

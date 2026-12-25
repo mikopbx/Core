@@ -54,9 +54,8 @@ class PageViewAction
             return $res;
         }
 
-        // Validate expire value (between 1 second and 1 hour)
-        if ($expire <= 0 || $expire > 3600) {
-            $expire = 300; // Default to 5 minutes
+        if ($expire <= 0 || $expire > UserPageTrackerLib::MAX_EXPIRE) {
+            $expire = UserPageTrackerLib::MAX_EXPIRE;
         }
 
         try {

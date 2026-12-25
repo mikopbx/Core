@@ -37,6 +37,34 @@ class UserPageTrackerLib extends Injectable
     private const string PAGE_KEY_PREFIX = 'pageTracker:page:';
     
     /**
+     * Admin pages whose viewers make the status workers poll more often.
+     */
+    public const array EXTENSION_PAGES = [
+        'AdminCabinet/Extensions/index',
+        'AdminCabinet/Extensions/modify',
+    ];
+
+    public const array PROVIDER_PAGES = [
+        'AdminCabinet/Providers/index',
+        'AdminCabinet/Providers/modifysip',
+        'AdminCabinet/Providers/modifyiax',
+    ];
+
+    public const int MAX_PAGE_NAME_LENGTH = 255;
+
+    /** The interface repeats the page view every 30 seconds */
+    public const int MAX_EXPIRE = 300;
+
+    /**
+     * Whether viewers of the page are read by anything, so that they are worth storing
+     */
+    public static function isTrackedPage(string $pageName): bool
+    {
+        return in_array($pageName, self::EXTENSION_PAGES, true)
+            || in_array($pageName, self::PROVIDER_PAGES, true);
+    }
+
+    /**
      * Get the Redis key for tracking a user viewing a specific page
      * 
      * @param string $sessionId User session ID

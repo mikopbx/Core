@@ -159,11 +159,7 @@ class ProviderStatusEvents extends Injectable
             $redis = $this->getDI()->get('redis');
             
             // Check if users are on provider pages (corrected case)
-            $providerPages = [
-                'AdminCabinet/Providers/index',
-                'AdminCabinet/Providers/modifysip',
-                'AdminCabinet/Providers/modifyiax'
-            ];
+            $providerPages = UserPageTrackerLib::PROVIDER_PAGES;
             
             foreach ($providerPages as $page) {
                 $viewersKey = UserPageTrackerLib::getPageViewersKey($page);

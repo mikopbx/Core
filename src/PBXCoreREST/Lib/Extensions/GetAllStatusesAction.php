@@ -52,12 +52,6 @@ use Throwable;
  */
 class GetAllStatusesAction extends AbstractExtensionStatusAction
 {
-    // Extension pages tracked for EventBus publishing
-    private const EXTENSION_PAGES = [
-        'AdminCabinet/Extensions/index',
-        'AdminCabinet/Extensions/modify'
-    ];
-    
     /**
      * Gets current extension statuses and publishes them to EventBus
      *
@@ -384,7 +378,7 @@ class GetAllStatusesAction extends AbstractExtensionStatusAction
         try {
             // Check if there are active users on extension pages
             $pageTracker = new UserPageTrackerLib();
-            $hasActiveUsers = $pageTracker->hasActiveViewers(self::EXTENSION_PAGES);
+            $hasActiveUsers = $pageTracker->hasActiveViewers(UserPageTrackerLib::EXTENSION_PAGES);
             
             if (!$hasActiveUsers) {
                 return; // No need to publish if no one is watching

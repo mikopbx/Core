@@ -22,6 +22,10 @@ code does not say out loud.
   let through) and `sessionContext` (only present for Bearer-token requests) are put there
   by `BaseController::prepareRequestMessage()`, but each `*ManagementProcessor` must pass
   them to the action explicitly or the action sees nothing.
+- The queue shares Redis (64 MB, `allkeys-lru`) with sessions and bans. An anonymous request (no
+  valid JWT/API key, not localhost) may queue at most `MAX_ANONYMOUS_JOB_BYTES` (modules:
+  `MAX_ANONYMOUS_MODULE_JOB_BYTES`) and is never async. Do not store client values in Redis
+  without a length limit.
 - Queue backpressure: over-long queue -> immediate 503 (controller side); requests older
   than `max(API_REQUEST_TTL, wait_timeout)` are dropped by the worker (`wait_timeout` is the
   controller's own wait, put in the envelope; no 30 s floor any more); debug/async requests and envelopes
