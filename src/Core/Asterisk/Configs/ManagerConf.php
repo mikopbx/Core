@@ -94,7 +94,7 @@ class ManagerConf extends AsteriskConfigClass
                 $acl = NetworkFilters::getAclByFilterId($user->networkfilterid, "AMI user $user->username");
                 $arr_data['permit'] = $acl['permit'];
                 $arr_data['deny']   = $acl['deny'];
-                $result[]           = $arr_data;
+                $result[]           = $this->hardenManagerRow($arr_data);
             }
 
             // In Docker, read ACL deny rules once and apply to each user
@@ -241,6 +241,24 @@ class ManagerConf extends AsteriskConfigClass
 
         // Write the configuration content to the file
         $this->saveConfig($conf, $this->description);
+    }
+
+    /**
+     * Strips CR/LF/NUL from every string field of a manager row before it is interpolated into
+     * the line-based manager.conf, so a REST-supplied username, secret, permit or deny cannot
+     * inject extra AMI directives or a new [section] header (bypassing network filters, fail2ban
+     * ACLs and SYSTEM_MANAGERS protection). Mirrors SIPConf/IAXConf, which apply firstLines() to
+     * each peer row.
+     *
+     * eventfilter is exempt: it is intentionally parsed line by line below and each line is
+     * re-emitted as its own eventfilter= directive, so it cannot inject other options.
+     *
+     * @param array<string, mixed> $row Manager row (AsteriskManagerUsers::toArray() plus permit/deny).
+     * @return array<string, mixed> The row with single-line string fields.
+     */
+    protected function hardenManagerRow(array $row): array
+    {
+        return self::firstLines($row, array_merge(self::CONFIG_EXEMPT_FIELDS, ['eventfilter']));
     }
 
     /**
