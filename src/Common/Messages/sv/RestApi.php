@@ -1424,6 +1424,8 @@ return [
     // ============================================================================
     'rest_users_Available' => 'Kontrollera tillgängligheten för e-postmeddelanden',
     'rest_S3LocalRetentionMustBeLess' => 'Den lokala lagringsperioden (%local% dagar) måste vara kortare än den totala lagringsperioden (%total% dagar)',
+    'rest_err_cdr_delete_hidden_records' => 'Borttagning nekad: samtalet innehåller poster som din åtkomstgrupp inte kan se',
+    'rest_err_cdr_stats_restricted' => 'Leverantörsstatistik är inte tillgänglig när åtkomsten till samtalshistoriken är begränsad',
     'rest_err_s3_connection_failed' => 'S3-anslutning misslyckades. Kontrollera inloggningsuppgifter och inställningar i diagnostikdetaljer.',
     'rest_err_s3_required_fields' => 'När S3 är aktiverat är följande fält obligatoriska: %fields%',
     'rest_err_s3_bucket_consecutive_dots' => 'S3-bucketnamnet får inte innehålla på varandra följande punkter (..)',

@@ -19,6 +19,8 @@
 
 namespace MikoPBX\PBXCoreREST\Lib\Cdr;
 
+use MikoPBX\Common\Models\CallDetailRecords;
+use MikoPBX\Common\Providers\TranslationProvider;
 use MikoPBX\Core\System\BeanstalkClient;
 use MikoPBX\Core\Workers\WorkerCdr;
 use MikoPBX\PBXCoreREST\Lib\PBXApiResult;
@@ -99,6 +101,38 @@ class DeleteRecordAction
 
         // ============ PHASE 4: DISPATCH TO SINGLE-WRITER WORKER ============
         try {
+            $payload = [
+                'id' => $id,
+                'isLinkedId' => $isLinkedId,
+                'deleteRecording' => $deleteRecording,
+                'sessionContext' => $sessionContext,
+            ];
+
+            // Module ACL filters: a restricted session deletes only what it can see entirely
+            $scope = CdrAccessScope::fromSession($sessionContext);
+            if ($scope->isRestricted()) {
+                $target = [
+                    'columns' => 'id',
+                    'conditions' => $isLinkedId ? 'linkedid = :id:' : 'id = :id:',
+                    'bind' => ['id' => $isLinkedId ? $id : (int)$id],
+                ];
+                $allIds = array_column(CallDetailRecords::find($target)->toArray(), 'id');
+                $visibleIds = array_column(CallDetailRecords::find($scope->applyTo($target))->toArray(), 'id');
+                if ($visibleIds === []) {
+                    $res->messages['error'][] = 'Record not found';
+                    $res->httpCode = 404;
+                    return $res;
+                }
+                if (count($visibleIds) < count($allIds)) {
+                    $res->messages['error'][] = TranslationProvider::translate('rest_err_cdr_delete_hidden_records');
+                    $res->httpCode = 403;
+                    return $res;
+                }
+                // The worker must not touch rows which appear after this check
+                $payload['restricted'] = true;
+                $payload['allowedIds'] = $visibleIds;
+            }
+
             $client = new BeanstalkClient(WorkerCdr::DELETE_CDR_TUBE);
             // BeanstalkClient::__construct catches its own connect errors and
             // sets isConnected = false instead of throwing, so we have to ask.
@@ -108,12 +142,7 @@ class DeleteRecordAction
                 return $res;
             }
             [$ok, $message] = $client->sendRequest(
-                json_encode([
-                    'id' => $id,
-                    'isLinkedId' => $isLinkedId,
-                    'deleteRecording' => $deleteRecording,
-                    'sessionContext' => $sessionContext,
-                ]),
+                json_encode($payload),
                 self::WORKER_TIMEOUT_SECONDS
             );
         } catch (Throwable $e) {

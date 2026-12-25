@@ -42,6 +42,8 @@ use Throwable;
  */
 class DeleteCDR
 {
+    private const array RECORDING_EXTENSIONS = ['.wav', '.wav16', '.wav48', '.mp3', '.ogg'];
+
     /**
      * Execute CDR record deletion.
      *
@@ -50,6 +52,8 @@ class DeleteCDR
      *  - isLinkedId: bool        true if id is a linkedid
      *  - deleteRecording: bool   whether to delete the audio files
      *  - sessionContext: array   {user_name, remote_addr} from the REST caller
+     *  - restricted: bool        true if the caller sees only a part of the CDR
+     *  - allowedIds: int[]       rows a restricted caller may delete
      *
      * @param array $request decoded request
      * @return string JSON-encoded reply: {success, data, error?, httpCode}
@@ -65,17 +69,25 @@ class DeleteCDR
             return self::reply(false, [], 'Invalid record ID', 400);
         }
 
+        // null - no restriction; an empty list of a restricted caller allows nothing
+        $allowedIds = empty($request['restricted'])
+            ? null
+            : array_values(array_map('intval', (array)($request['allowedIds'] ?? [])));
+        if ($allowedIds === []) {
+            return self::reply(false, [], 'Record not found', 404);
+        }
+
         try {
             if ($isLinkedId) {
-                $record = CallDetailRecords::findFirst([
+                $record = CallDetailRecords::findFirst(self::limitToIds([
                     'conditions' => 'linkedid = :linkedid:',
                     'bind' => ['linkedid' => $id],
-                ]);
+                ], $allowedIds));
             } else {
-                $record = CallDetailRecords::findFirst([
+                $record = CallDetailRecords::findFirst(self::limitToIds([
                     'conditions' => 'id = :id:',
                     'bind' => ['id' => (int)$id],
-                ]);
+                ], $allowedIds));
             }
 
             if (!$record) {
@@ -104,12 +116,13 @@ class DeleteCDR
                     $linkedId,
                     (int)$record->id,
                     $deleteRecording,
-                    $apiContext
+                    $apiContext,
+                    $allowedIds
                 );
             }
 
             if ($deleteRecording && $recordingFile !== '') {
-                $recordingDeleted = self::deleteRecordingFiles($recordingFile, $apiContext);
+                $recordingDeleted = self::deleteRecordingFiles($recordingFile, $apiContext, $allowedIds);
             }
 
             if (!$record->delete()) {
@@ -145,23 +158,24 @@ class DeleteCDR
         string $linkedId,
         int $excludeId,
         bool $deleteRecording,
-        string $apiContext
+        string $apiContext,
+        ?array $allowedIds
     ): int {
         $deleted = 0;
 
         /** @var \Phalcon\Mvc\Model\ResultsetInterface|CallDetailRecords[] $linkedRecords */
-        $linkedRecords = CallDetailRecords::find([
+        $linkedRecords = CallDetailRecords::find(self::limitToIds([
             'conditions' => 'linkedid = :linkedid: AND id != :excludeId:',
             'bind' => [
                 'linkedid' => $linkedId,
                 'excludeId' => $excludeId,
             ],
-        ]);
+        ], $allowedIds));
 
         /** @var CallDetailRecords $linkedRecord */
         foreach ($linkedRecords as $linkedRecord) {
             if ($deleteRecording && !empty($linkedRecord->recordingfile)) {
-                self::deleteRecordingFiles($linkedRecord->recordingfile, $apiContext);
+                self::deleteRecordingFiles($linkedRecord->recordingfile, $apiContext, $allowedIds);
             }
             if ($linkedRecord->delete()) {
                 $deleted++;
@@ -179,8 +193,12 @@ class DeleteCDR
      * under normal operation, but a malicious or buggy module could plant a
      * traversal value (e.g. `../../etc/passwd`).
      */
-    private static function deleteRecordingFiles(string $recordingFile, string $apiContext): bool
+    private static function deleteRecordingFiles(string $recordingFile, string $apiContext, ?array $allowedIds): bool
     {
+        if ($allowedIds !== null && self::isRecordingShared($recordingFile, $allowedIds)) {
+            return false;
+        }
+
         $monitorDir = realpath(Directories::getDir(Directories::AST_MONITOR_DIR));
         if ($monitorDir === false) {
             return false;
@@ -194,7 +212,7 @@ class DeleteCDR
         $pathInfo = pathinfo($recordingFile);
         $basePath = ($pathInfo['dirname'] ?? '') . '/' . ($pathInfo['filename'] ?? '');
 
-        foreach (['.wav', '.wav16', '.wav48', '.mp3', '.ogg'] as $ext) {
+        foreach (self::RECORDING_EXTENSIONS as $ext) {
             $file = $basePath . $ext;
             if ($file === $recordingFile) {
                 continue;
@@ -203,6 +221,42 @@ class DeleteCDR
         }
 
         return $deleted;
+    }
+
+    /**
+     * Adds the restriction to the allowed rows to the query of a restricted caller.
+     *
+     * @param array<string, mixed> $query
+     * @param int[]|null           $allowedIds
+     * @return array<string, mixed>
+     */
+    private static function limitToIds(array $query, ?array $allowedIds): array
+    {
+        if ($allowedIds !== null) {
+            $query['conditions'] .= ' AND id IN ({allowedIds:array})';
+            $query['bind']['allowedIds'] = $allowedIds;
+        }
+        return $query;
+    }
+
+    /**
+     * True if a row which is not being deleted refers to the same recording in any format.
+     *
+     * @param int[] $allowedIds rows being deleted
+     */
+    private static function isRecordingShared(string $recordingFile, array $allowedIds): bool
+    {
+        $pathInfo = pathinfo($recordingFile);
+        $basePath = ($pathInfo['dirname'] ?? '') . '/' . ($pathInfo['filename'] ?? '');
+        $paths = [$recordingFile];
+        foreach (self::RECORDING_EXTENSIONS as $ext) {
+            $paths[] = $basePath . $ext;
+        }
+
+        return (int)CallDetailRecords::count([
+            'conditions' => 'recordingfile IN ({paths:array}) AND id NOT IN ({ids:array})',
+            'bind' => ['paths' => array_values(array_unique($paths)), 'ids' => $allowedIds],
+        ]) > 0;
     }
 
     /**

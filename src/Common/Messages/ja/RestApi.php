@@ -1229,6 +1229,8 @@ return [
     // ============================================================================
     'rest_System_UpgradeFailedToDetectOffset' => 'ブート パーティションのオフセットを判別できません。',
     'rest_S3LocalRetentionMustBeLess' => 'ローカル保存期間 (%local% 日) は、合計保存期間 (%total% 日) より短くする必要があります',
+    'rest_err_cdr_delete_hidden_records' => '削除できません: この通話には、お使いのアクセスグループでは閲覧できないレコードが含まれています',
+    'rest_err_cdr_stats_restricted' => '通話履歴へのアクセスが制限されている場合、プロバイダー統計は利用できません',
     'rest_err_s3_connection_failed' => 'S3接続に失敗しました。診断の詳細で認証情報と設定を確認してください。',
     'rest_err_s3_required_fields' => 'S3が有効な場合、次のフィールドは必須です: %fields%',
     'rest_err_s3_bucket_consecutive_dots' => 'S3バケット名に連続するドット(..)を含めることはできません',

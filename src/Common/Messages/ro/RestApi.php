@@ -1341,6 +1341,8 @@ return [
     'rest_schema_function' => 'Numele funcției apelate',
     'rest_schema_processor' => 'Clasa de gestionare care a efectuat cererea',
     'rest_S3LocalRetentionMustBeLess' => 'Perioada de retenție locală (%local% zile) trebuie să fie mai mică decât perioada totală de retenție (%total% zile)',
+    'rest_err_cdr_delete_hidden_records' => 'Ștergere refuzată: conversația conține înregistrări pe care grupul dvs. de acces nu le poate vedea',
+    'rest_err_cdr_stats_restricted' => 'Statisticile pe furnizori nu sunt disponibile când accesul la istoricul apelurilor este restricționat',
     'rest_err_s3_connection_failed' => 'Conexiunea S3 a eșuat. Verificați acreditările și setările în detaliile de diagnosticare.',
     'rest_err_s3_required_fields' => 'Când S3 este activat, următoarele câmpuri sunt obligatorii: %fields%',
     'rest_err_s3_bucket_consecutive_dots' => 'Numele bucket-ului S3 nu trebuie să conțină puncte consecutive (..)',

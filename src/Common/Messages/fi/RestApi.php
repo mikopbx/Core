@@ -2287,6 +2287,8 @@ return [
     'rest_schema_system_query' => 'Suoritettu SQL-kysely',
     'rest_schema_provider_registration_type' => 'Rekisteröintityyppi (ei mitään, vertaisverkko, lähtevä)',
     'rest_S3LocalRetentionMustBeLess' => 'Paikallisen säilytysajan (%local% päivää) on oltava lyhyempi kuin kokonaissäilytysajan (%total% päivää).',
+    'rest_err_cdr_delete_hidden_records' => 'Poistaminen estetty: keskustelussa on tietueita, joita käyttöoikeusryhmäsi ei näe',
+    'rest_err_cdr_stats_restricted' => 'Palveluntarjoajatilastot eivät ole käytettävissä, kun puheluhistorian käyttöä on rajoitettu',
     'rest_err_s3_connection_failed' => 'S3-yhteys epäonnistui. Tarkista tunnukset ja asetukset diagnostiikkatiedoista.',
     'rest_err_s3_required_fields' => 'Kun S3 on käytössä, seuraavat kentät ovat pakollisia: %fields%',
     'rest_err_s3_bucket_consecutive_dots' => 'S3-bucket-nimi ei saa sisältää peräkkäisiä pisteitä (..)',

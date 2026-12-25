@@ -19,9 +19,9 @@
 
 namespace MikoPBX\PBXCoreREST\Lib\Cdr;
 
+use MikoPBX\Common\Models\CallDetailRecords;
 use MikoPBX\PBXCoreREST\Lib\PBXApiResult;
 use MikoPBX\PBXCoreREST\Lib\Common\ServerTimeMeta;
-use Phalcon\Di\Di;
 
 /**
  * Get CDR metadata action (date range from last N records)
@@ -47,9 +47,10 @@ class GetMetadataAction
      * - _meta: server_timezone, server_timezone_offset and server_now (PBX wall-clock time)
      *
      * @param array<string, mixed> $data Request parameters (limit for sample size)
+     * @param array<string, mixed> $sessionContext REST session context, used for module ACL filters
      * @return PBXApiResult
      */
-    public static function main(array $data): PBXApiResult
+    public static function main(array $data, array $sessionContext): PBXApiResult
     {
         $res = new PBXApiResult();
         $res->processor = __METHOD__;
@@ -57,47 +58,26 @@ class GetMetadataAction
         try {
             // Sample size (default 100 records)
             // WHY: 100 records provide meaningful date range without overwhelming query
-            $limit = min(intval($data['limit'] ?? 100), 1000);
+            $limit = max(1, min(intval($data['limit'] ?? 100), 1000));
 
-            $di = Di::getDefault();
-            $dbCDR = $di->get('dbCDR');
+            // Start dates of the last N records visible to the session
+            $starts = CallDetailRecords::find(
+                CdrAccessScope::fromSession($sessionContext)->applyTo([
+                    'columns' => 'start',
+                    'order' => 'start DESC',
+                    'limit' => $limit,
+                ])
+            )->toArray();
+            $starts = array_column($starts, 'start');
 
-            // Get MIN and MAX start dates from last N records
-            // WHY: Single efficient query instead of fetching all record data
-            $sql = "
-                SELECT
-                    MIN(start) as earliestDate,
-                    MAX(start) as latestDate,
-                    COUNT(*) as recordCount
-                FROM (
-                    SELECT start
-                    FROM cdr_general
-                    ORDER BY start DESC
-                    LIMIT :limit
-                ) AS recent_calls
-            ";
-
-            $result = $dbCDR->fetchAll($sql, \Phalcon\Db\Enum::FETCH_ASSOC, ['limit' => $limit]);
-
-            if (!empty($result) && $result[0]['recordCount'] > 0) {
-                $res->data = [
-                    'earliestDate' => $result[0]['earliestDate'],
-                    'latestDate' => $result[0]['latestDate'],
-                    'hasRecords' => true,
-                    'sampleSize' => (int)$result[0]['recordCount'],
-                    // PBX "now" for the date picker: "today" is the PBX day, not the browser one
-                    '_meta' => ServerTimeMeta::buildWithNow(),
-                ];
-            } else {
-                // Empty database
-                $res->data = [
-                    'earliestDate' => null,
-                    'latestDate' => null,
-                    'hasRecords' => false,
-                    'sampleSize' => 0,
-                    '_meta' => ServerTimeMeta::buildWithNow(),
-                ];
-            }
+            $res->data = [
+                'earliestDate' => $starts === [] ? null : min($starts),
+                'latestDate' => $starts === [] ? null : max($starts),
+                'hasRecords' => $starts !== [],
+                'sampleSize' => count($starts),
+                // PBX "now" for the date picker: "today" is the PBX day, not the browser one
+                '_meta' => ServerTimeMeta::buildWithNow(),
+            ];
 
             $res->success = true;
 

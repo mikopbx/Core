@@ -104,12 +104,12 @@ class CdrManagementProcessor extends Injectable
             // Standard CRUD operations
             // WHY: Pass sessionContext for ACL filtering (role from JWT token)
             CdrAction::GET_LIST => GetListAction::main($data, $sessionContext),
-            CdrAction::GET_RECORD => GetRecordAction::main($data['id'] ?? null),
+            CdrAction::GET_RECORD => GetRecordAction::main($data['id'] ?? null, $sessionContext),
             CdrAction::DELETE => DeleteRecordAction::main($data['id'] ?? null, $data, $sessionContext),
 
             // CDR specific operations
-            CdrAction::GET_METADATA => GetMetadataAction::main($data),
-            CdrAction::GET_STATS_BY_PROVIDER => GetStatsByProviderAction::main($data),
+            CdrAction::GET_METADATA => GetMetadataAction::main($data, $sessionContext),
+            CdrAction::GET_STATS_BY_PROVIDER => GetStatsByProviderAction::main($data, $sessionContext),
             CdrAction::PLAYBACK => PlaybackAction::main($data),
             CdrAction::DOWNLOAD => DownloadRecordAction::main($data),
         };

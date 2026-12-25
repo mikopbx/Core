@@ -1573,6 +1573,8 @@ return [
     'rest_schema_provider_qualifyfreq' => 'Fréquence de vérification de la disponibilité (secondes)',
     'rest_schema_provider_registration_type' => 'Type d\'inscription (aucune, pair à pair, sortante)',
     'rest_S3LocalRetentionMustBeLess' => 'La durée de conservation locale (%local% jours) doit être inférieure à la durée de conservation totale (%total% jours).',
+    'rest_err_cdr_delete_hidden_records' => 'Suppression refusée : la conversation contient des enregistrements que votre groupe d’accès ne peut pas voir',
+    'rest_err_cdr_stats_restricted' => 'Les statistiques par fournisseur ne sont pas disponibles lorsque l’accès à l’historique des appels est restreint',
     'rest_err_s3_connection_failed' => 'Échec de la connexion S3. Vérifiez les identifiants et les paramètres dans les détails de diagnostic.',
     'rest_err_s3_required_fields' => 'Lorsque S3 est activé, les champs suivants sont obligatoires : %fields%',
     'rest_err_s3_bucket_consecutive_dots' => 'Le nom du bucket S3 ne doit pas contenir de points consécutifs (..)',

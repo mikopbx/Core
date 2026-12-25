@@ -2355,6 +2355,8 @@ return [
     // ============================================================================
     'Call Queues' => 'Sorban',
     'rest_S3LocalRetentionMustBeLess' => 'A helyi megőrzési időszaknak (%local% nap) rövidebbnek kell lennie, mint a teljes megőrzési időszaknak (%total% nap).',
+    'rest_err_cdr_delete_hidden_records' => 'A törlés megtagadva: a beszélgetés olyan bejegyzéseket tartalmaz, amelyeket az Ön hozzáférési csoportja nem láthat',
+    'rest_err_cdr_stats_restricted' => 'A szolgáltatói statisztika nem érhető el, ha a híváselőzmények elérése korlátozott',
     'rest_err_s3_connection_failed' => 'S3 kapcsolat sikertelen. Ellenőrizze a hitelesítő adatokat és a beállításokat a diagnosztikai részletekben.',
     'rest_err_s3_required_fields' => 'Ha az S3 engedélyezve van, a következő mezők kötelezőek: %fields%',
     'rest_err_s3_bucket_consecutive_dots' => 'Az S3 bucket neve nem tartalmazhat egymást követő pontokat (..)',

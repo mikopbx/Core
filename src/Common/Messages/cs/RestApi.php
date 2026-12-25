@@ -2227,6 +2227,8 @@ return [
     'rest_schema_s3_enabled' => 'Stav povolení úložiště S3 (0=zakázáno, 1=povoleno)',
     'rest_schema_s3_endpoint' => 'URL adresa koncového bodu kompatibilního s S3 (AWS S3, MinIO, Wasabi atd.)',
     'rest_S3LocalRetentionMustBeLess' => 'Lokální doba uchování (%local% dní) musí být kratší než celková doba uchování (%total% dní)',
+    'rest_err_cdr_delete_hidden_records' => 'Smazání zamítnuto: konverzace obsahuje záznamy, které vaše přístupová skupina nevidí',
+    'rest_err_cdr_stats_restricted' => 'Statistika poskytovatelů není při omezeném přístupu k historii hovorů dostupná',
     'rest_err_s3_connection_failed' => 'Připojení S3 se nezdařilo. Zkontrolujte přihlašovací údaje a nastavení v diagnostických podrobnostech.',
     'rest_err_s3_required_fields' => 'Při povoleném S3 jsou povinná následující pole: %fields%',
     'rest_err_s3_bucket_consecutive_dots' => 'Název bucketu S3 nesmí obsahovat po sobě jdoucí tečky (..)',

@@ -2356,6 +2356,8 @@ return [
     'rest_schema_s3_endpoint' => 'URL til et S3-kompatibelt slutpunkt (AWS S3, MinIO, Wasabi osv.)',
     'rest_schema_s3_region' => 'AWS-region eller tilsvarende S3-serviceregions-ID',
     'rest_S3LocalRetentionMustBeLess' => 'Den lokale opbevaringsperiode (%local% dage) skal være kortere end den samlede opbevaringsperiode (%total% dage)',
+    'rest_err_cdr_delete_hidden_records' => 'Sletning afvist: samtalen indeholder poster, som din adgangsgruppe ikke kan se',
+    'rest_err_cdr_stats_restricted' => 'Udbyderstatistik er ikke tilgængelig, når adgangen til opkaldshistorikken er begrænset',
     'rest_err_s3_connection_failed' => 'S3-forbindelse mislykkedes. Kontroller legitimationsoplysninger og indstillinger i diagnostiske detaljer.',
     'rest_err_s3_required_fields' => 'Når S3 er aktiveret, er følgende felter påkrævede: %fields%',
     'rest_err_s3_bucket_consecutive_dots' => 'S3 bucket-navn må ikke indeholde på hinanden følgende punktummer (..)',

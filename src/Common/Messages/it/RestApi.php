@@ -1521,6 +1521,8 @@ return [
     'rest_tag_Modules' => 'Moduli aggiuntivi',
     'rest_da_GetRecord' => 'Ottieni l\'app dialplan tramite ID',
     'rest_S3LocalRetentionMustBeLess' => 'Il periodo di conservazione locale (%local% giorni) deve essere inferiore al periodo di conservazione totale (%total% giorni)',
+    'rest_err_cdr_delete_hidden_records' => 'Eliminazione negata: la conversazione contiene record che il suo gruppo di accesso non può vedere',
+    'rest_err_cdr_stats_restricted' => 'Le statistiche per provider non sono disponibili quando l’accesso alla cronologia chiamate è limitato',
     'rest_err_s3_connection_failed' => 'Connessione S3 non riuscita. Verificare le credenziali e le impostazioni nei dettagli diagnostici.',
     'rest_err_s3_required_fields' => 'Quando S3 è abilitato, i seguenti campi sono obbligatori: %fields%',
     'rest_err_s3_bucket_consecutive_dots' => 'Il nome del bucket S3 non deve contenere punti consecutivi (..)',

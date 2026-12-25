@@ -71,6 +71,8 @@ return [
     'rest_Storage_ApiDescription' => 'Comprehensive storage and disk management for MikoPBX. This singleton resource provides access to storage configuration including disk selection, mount points, usage statistics, and file system operations. Manages call recording retention periods, monitors disk space utilization, and provides tools for formatting and mounting storage devices. Essential for system administrators managing storage capacity and data retention policies.',
     'rest_S3Storage_ApiDescription' => 'S3-compatible cloud storage management for call recordings archival. This singleton resource provides configuration for AWS S3, MinIO, Wasabi, and other S3-compatible storage services. Features include automatic upload of recordings to cloud storage after local retention period expires, transparent playback from S3 cache, and two-tier retention strategy (hot local storage + cold cloud archive). Credentials are automatically encrypted before storage.',
     'rest_S3LocalRetentionMustBeLess' => 'Local retention period (%local% days) must be less than total retention period (%total% days)',
+    'rest_err_cdr_delete_hidden_records' => 'Deletion denied: the conversation contains records your access group cannot see',
+    'rest_err_cdr_stats_restricted' => 'Provider statistics are unavailable when access to call history is restricted',
     'rest_err_s3_connection_failed' => 'S3 connection failed. Check credentials and settings in the diagnostic details.',
     'rest_err_s3_required_fields' => 'When S3 is enabled, the following fields are required: %fields%',
     'rest_err_s3_bucket_consecutive_dots' => 'S3 bucket name must not contain consecutive dots (..)',

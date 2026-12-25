@@ -2348,6 +2348,8 @@ return [
     'rest_schema_owt_description' => 'Mô tả quy tắc về giờ không làm việc',
     'rest_param_s3_endpoint' => 'URL điểm cuối tương thích với S3 (ví dụ: https://s3.amazonaws.com cho AWS S3)',
     'rest_S3LocalRetentionMustBeLess' => 'Thời gian lưu trữ cục bộ (%local% ngày) phải nhỏ hơn tổng thời gian lưu trữ (%total% ngày).',
+    'rest_err_cdr_delete_hidden_records' => 'Từ chối xóa: cuộc trò chuyện có bản ghi mà nhóm truy cập của bạn không xem được',
+    'rest_err_cdr_stats_restricted' => 'Không thể xem thống kê nhà cung cấp khi quyền truy cập lịch sử cuộc gọi bị hạn chế',
     'rest_err_s3_connection_failed' => 'Kết nối S3 thất bại. Kiểm tra thông tin xác thực và cài đặt trong chi tiết chẩn đoán.',
     'rest_err_s3_required_fields' => 'Khi S3 được bật, các trường sau là bắt buộc: %fields%',
     'rest_err_s3_bucket_consecutive_dots' => 'Tên bucket S3 không được chứa các dấu chấm liên tiếp (..)',

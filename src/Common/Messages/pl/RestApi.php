@@ -1420,6 +1420,8 @@ return [
     'rest_SoundFiles_ApiDescription' => 'Zarządza plikami audio dla menu IVR, muzyki w oczekiwaniu na połączenie, komunikatów i komunikatów systemowych. Obsługuje przesyłanie, konwersję, odtwarzanie i operacje CRUD dla plików audio. Obsługuje wiele formatów audio z automatyczną konwersją do formatów zgodnych z systemem.',
     'rest_Storage_ApiDescription' => 'Kompleksowe zarządzanie pamięcią masową i dyskami dla MikoPBX. Ten pojedynczy zasób zapewnia dostęp do konfiguracji pamięci masowej, w tym do wyboru dysku, punktów montowania, statystyk wykorzystania i operacji w systemie plików. Zarządza okresami przechowywania nagrań rozmów, monitoruje wykorzystanie miejsca na dysku oraz udostępnia narzędzia do formatowania i montowania urządzeń pamięci masowej. Niezbędny dla administratorów systemów zarządzających pojemnością pamięci masowej i zasadami przechowywania danych.',
     'rest_S3LocalRetentionMustBeLess' => 'Okres przechowywania lokalnego (%local% dni) musi być krótszy niż całkowity okres przechowywania (%total% dni)',
+    'rest_err_cdr_delete_hidden_records' => 'Odmowa usunięcia: rozmowa zawiera rekordy niewidoczne dla Twojej grupy dostępu',
+    'rest_err_cdr_stats_restricted' => 'Statystyki dostawców są niedostępne przy ograniczonym dostępie do historii połączeń',
     'rest_err_s3_connection_failed' => 'Połączenie S3 nie powiodło się. Sprawdź dane uwierzytelniające i ustawienia w szczegółach diagnostycznych.',
     'rest_err_s3_required_fields' => 'Gdy S3 jest włączone, następujące pola są wymagane: %fields%',
     'rest_err_s3_bucket_consecutive_dots' => 'Nazwa bucketu S3 nie może zawierać kolejnych kropek (..)',

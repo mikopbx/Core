@@ -728,6 +728,8 @@ return [
     'rest_owt_CopyDesc' => 'Izradi kopiju postojećeg privremenog stanja',
     'rest_advice_RefreshDesc' => 'Prisilno osvježavanje predmemorije obavijesti sustava i ponovna analiza',
     'rest_S3LocalRetentionMustBeLess' => 'Lokalno razdoblje zadržavanja (%local% dana) mora biti kraće od ukupnog razdoblja zadržavanja (%total% dana)',
+    'rest_err_cdr_delete_hidden_records' => 'Brisanje odbijeno: razgovor sadrži zapise koje vaša pristupna grupa ne može vidjeti',
+    'rest_err_cdr_stats_restricted' => 'Statistika po pružateljima nije dostupna kada je pristup povijesti poziva ograničen',
     'rest_err_s3_connection_failed' => 'S3 veza nije uspjela. Provjerite vjerodajnice i postavke u dijagnostičkim detaljima.',
     'rest_err_s3_required_fields' => 'Kada je S3 omogućen, sljedeća polja su obavezna: %fields%',
     'rest_err_s3_bucket_consecutive_dots' => 'Naziv S3 bucketa ne smije sadržavati uzastopne točke (..)',

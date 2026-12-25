@@ -1526,6 +1526,8 @@ return [
     // ============================================================================
     'rest_users_Available' => 'Verificar disponibilidade de e-mail',
     'rest_S3LocalRetentionMustBeLess' => 'O período de retenção local (%local% dias) deve ser menor que o período de retenção total (%total% dias).',
+    'rest_err_cdr_delete_hidden_records' => 'Eliminação recusada: a conversa contém registos que o seu grupo de acesso não pode ver',
+    'rest_err_cdr_stats_restricted' => 'As estatísticas por operador não estão disponíveis quando o acesso ao histórico de chamadas é restrito',
     'rest_err_s3_connection_failed' => 'Falha na conexão S3. Verifique as credenciais e configurações nos detalhes de diagnóstico.',
     'rest_err_s3_required_fields' => 'Quando o S3 está ativado, os seguintes campos são obrigatórios: %fields%',
     'rest_err_s3_bucket_consecutive_dots' => 'O nome do bucket S3 não deve conter pontos consecutivos (..)',

@@ -40,9 +40,10 @@ class GetRecordAction
      * Get single CDR record by numeric ID or linkedid.
      *
      * @param string|null $id Record ID (numeric) or linkedid (mikopbx-*)
+     * @param array<string, mixed> $sessionContext REST session context, used for module ACL filters
      * @return PBXApiResult
      */
-    public static function main(?string $id = null): PBXApiResult
+    public static function main(?string $id, array $sessionContext): PBXApiResult
     {
         $res = new PBXApiResult();
         $res->processor = __METHOD__;
@@ -67,19 +68,21 @@ class GetRecordAction
 
         // ============ PHASE 3: FETCH RECORD ============
         try {
+            // A record hidden by module ACL filters is reported as not found
+            $scope = CdrAccessScope::fromSession($sessionContext);
             if ($isLinkedId) {
-                // Originating record of the conversation — earliest segment.
+                // Originating record of the conversation — earliest visible segment.
                 // Full conversation is available via GET /cdr?linkedid=...
-                $record = CallDetailRecords::findFirst([
+                $record = CallDetailRecords::findFirst($scope->applyTo([
                     'conditions' => 'linkedid = :linkedid:',
                     'bind' => ['linkedid' => $id],
                     'order' => 'start ASC',
-                ]);
+                ]));
             } else {
-                $record = CallDetailRecords::findFirst([
+                $record = CallDetailRecords::findFirst($scope->applyTo([
                     'conditions' => 'id = :id:',
                     'bind' => ['id' => (int)$id],
-                ]);
+                ]));
             }
         } catch (Throwable $e) {
             $res->messages['error'][] = 'Failed to query CDR record: ' . $e->getMessage();

@@ -1589,6 +1589,8 @@ return [
     // ============================================================================
     'rest_password' => 'Contraseña',
     'rest_S3LocalRetentionMustBeLess' => 'El período de retención local (%local% días) debe ser menor que el período de retención total (%total% días)',
+    'rest_err_cdr_delete_hidden_records' => 'Eliminación denegada: la conversación contiene registros que su grupo de acceso no puede ver',
+    'rest_err_cdr_stats_restricted' => 'Las estadísticas por proveedor no están disponibles cuando el acceso al historial de llamadas está restringido',
     'rest_err_s3_connection_failed' => 'Fallo en la conexión S3. Verifique las credenciales y la configuración en los detalles de diagnóstico.',
     'rest_err_s3_required_fields' => 'Cuando S3 está habilitado, los siguientes campos son obligatorios: %fields%',
     'rest_err_s3_bucket_consecutive_dots' => 'El nombre del bucket S3 no debe contener puntos consecutivos (..)',

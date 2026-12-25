@@ -2387,6 +2387,8 @@ return [
     'rest_schema_stg_label' => 'Volumelabel',
     'rest_param_ext_search' => 'Zoekbalk',
     'rest_S3LocalRetentionMustBeLess' => 'De lokale bewaartermijn (%local% dagen) moet korter zijn dan de totale bewaartermijn (%total% dagen).',
+    'rest_err_cdr_delete_hidden_records' => 'Verwijderen geweigerd: het gesprek bevat records die uw toegangsgroep niet kan zien',
+    'rest_err_cdr_stats_restricted' => 'Providerstatistieken zijn niet beschikbaar wanneer de toegang tot de oproepgeschiedenis beperkt is',
     'rest_err_s3_connection_failed' => 'S3-verbinding mislukt. Controleer referenties en instellingen in diagnostische details.',
     'rest_err_s3_required_fields' => 'Als S3 is ingeschakeld, zijn de volgende velden verplicht: %fields%',
     'rest_err_s3_bucket_consecutive_dots' => 'De naam van de S3-bucket mag geen opeenvolgende punten (..) bevatten',

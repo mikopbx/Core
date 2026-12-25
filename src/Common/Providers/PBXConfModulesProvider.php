@@ -41,6 +41,13 @@ class PBXConfModulesProvider implements ServiceProviderInterface
     public const string VERSION_HASH = 'versionHash';
 
     /**
+     * Unique IDs of enabled modules whose Conf class failed to load on the last build of the service.
+     *
+     * @var string[]
+     */
+    private static array $failedModules = [];
+
+    /**
      * Registers pbxConfModules service provider.
      * Creates an array of external installed modules.
      *
@@ -52,6 +59,7 @@ class PBXConfModulesProvider implements ServiceProviderInterface
             self::SERVICE_NAME,
             function () {
                 $additionalModules = [];
+                self::$failedModules = [];
                 $modules = PbxExtensionModules::getEnabledModulesArray();
                 foreach ($modules as $value) {
                     $className      = str_replace('Module', '', $value['uniqid']);
@@ -65,6 +73,7 @@ class PBXConfModulesProvider implements ServiceProviderInterface
                         }
                     } catch (\Throwable $e) {
                         // One broken module must not take the hooks of every other module down with it
+                        self::$failedModules[] = $value['uniqid'];
                         CriticalErrorsHandler::handleExceptionWithSyslog($e);
                     }
                 }
@@ -74,6 +83,18 @@ class PBXConfModulesProvider implements ServiceProviderInterface
                 return $additionalModules;
             }
         );
+    }
+
+    /**
+     * Returns enabled modules whose hooks are missing because their Conf class failed to load.
+     * Access filters must check it: such a module cannot restrict anything.
+     *
+     * @return string[]
+     */
+    public static function getFailedModules(): array
+    {
+        Di::getDefault()->getShared(self::SERVICE_NAME);
+        return self::$failedModules;
     }
 
     /**
@@ -94,8 +115,11 @@ class PBXConfModulesProvider implements ServiceProviderInterface
      *
      * @return array The array of results.
      */
-    public static function hookModulesMethod(string $methodName, array $arguments = []): array
-    {
+    public static function hookModulesMethod(
+        string $methodName,
+        array $arguments = [],
+        bool $rethrow = false
+    ): array {
         $result            = [];
         $di = Di::getDefault();
         $additionalModules = $di->getShared(PBXConfModulesProvider::SERVICE_NAME);
@@ -110,6 +134,10 @@ class PBXConfModulesProvider implements ServiceProviderInterface
                 $moduleMethodResponse = call_user_func_array([$configClassObj, $methodName], $arguments);
             } catch (\Throwable $e) {
                 CriticalErrorsHandler::handleExceptionWithSyslog($e);
+                if ($rethrow) {
+                    // Fail-closed hooks (access filters) must not proceed without this module
+                    throw $e;
+                }
                 continue;
             }
             if ( ! empty($moduleMethodResponse)) {

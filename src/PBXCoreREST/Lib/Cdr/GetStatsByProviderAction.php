@@ -21,6 +21,7 @@ namespace MikoPBX\PBXCoreREST\Lib\Cdr;
 
 use MikoPBX\Common\Models\Extensions;
 use MikoPBX\Common\Models\Providers;
+use MikoPBX\Common\Providers\TranslationProvider;
 use MikoPBX\PBXCoreREST\Lib\PBXApiResult;
 use Phalcon\Di\Di;
 
@@ -49,14 +50,22 @@ class GetStatsByProviderAction
      * Get CDR statistics grouped by provider
      *
      * @param array<string, mixed> $data Request parameters (dateFrom, dateTo, provider)
+     * @param array<string, mixed> $sessionContext REST session context, used for module ACL filters
      * @return PBXApiResult
      */
-    public static function main(array $data): PBXApiResult
+    public static function main(array $data, array $sessionContext): PBXApiResult
     {
         $res = new PBXApiResult();
         $res->processor = __METHOD__;
 
         try {
+            // Totals cover every call, so a session limited to some of them gets none
+            if (CdrAccessScope::fromSession($sessionContext)->isRestricted()) {
+                $res->messages['error'][] = TranslationProvider::translate('rest_err_cdr_stats_restricted');
+                $res->httpCode = 403;
+                return $res;
+            }
+
             // Validate required date parameters
             $dateFrom = CdrDateRange::readParameter($data['dateFrom'] ?? null);
             $dateTo = CdrDateRange::readParameter($data['dateTo'] ?? null);

@@ -2355,6 +2355,8 @@ return [
     'rest_ivr_Update' => '更新 IVR 菜单',
     'rest_param_emp_email' => '员工电子邮件地址',
     'rest_S3LocalRetentionMustBeLess' => '本地保留期限（%local% 天）必须小于总保留期限（%total% 天）',
+    'rest_err_cdr_delete_hidden_records' => '拒绝删除：该通话包含您的访问组无权查看的记录',
+    'rest_err_cdr_stats_restricted' => '当通话记录访问受限时，无法查看运营商统计',
     'rest_err_s3_connection_failed' => 'S3 连接失败。请在诊断详细信息中检查凭据和设置。',
     'rest_err_s3_required_fields' => '启用 S3 时，以下字段为必填项：%fields%',
     'rest_err_s3_bucket_consecutive_dots' => 'S3 存储桶名称不得包含连续的点（..）',

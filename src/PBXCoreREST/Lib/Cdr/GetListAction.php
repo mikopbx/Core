@@ -20,10 +20,7 @@
 namespace MikoPBX\PBXCoreREST\Lib\Cdr;
 
 use MikoPBX\Common\Models\CallDetailRecords;
-use MikoPBX\Common\Providers\PBXConfModulesProvider;
-use MikoPBX\Modules\Config\CDRConfigInterface;
 use MikoPBX\PBXCoreREST\Lib\PBXApiResult;
-use Phalcon\Di\Di;
 
 /**
  * Get list of CDR records action
@@ -85,8 +82,6 @@ class GetListAction
 
     /**
      * Handle REST API request
-     *
-     * Uses CDRDatabaseProvider::getCdr() to support ACL filtering from modules.
      *
      * Supports:
      * - Pagination (limit/offset or idFrom)
@@ -195,35 +190,12 @@ class GetListAction
         $fields = $data['fields'] ?? null;
 
         // ============ ACL FILTERING ============
-        // WHY: Apply module ACL filters BEFORE building query
-        // Modules can add conditions to restrict CDR access based on user permissions
-        // Example: ModuleUsersUI can limit CDR to specific extensions only
-        $parameters = [
-            'conditions' => '',
-            'bind' => []
-        ];
+        // Module ACL filters (e.g. ModuleUsersUI) restrict which records the session may see
+        $scope = CdrAccessScope::fromSession($sessionContext);
 
-        // Apply ACL filters via module hooks
-        // WHY: Pass sessionContext (role, user_name from JWT) for REST API context
-        // In AdminCabinet context, sessionContext is empty - modules use SessionProvider
-        // In REST API context, modules should use sessionContext['role'] instead
-        PBXConfModulesProvider::hookModulesMethod(
-            CDRConfigInterface::APPLY_ACL_FILTERS_TO_CDR_QUERY,
-            [&$parameters, $sessionContext]
-        );
-
-        // Build query conditions (Phalcon ORM format)
-        // Start with ACL conditions if any were added by modules
+        // Build query conditions (Phalcon ORM format), ACL conditions are added by the scope
         $conditions = [];
         $bind = [];
-
-        if (!empty($parameters['conditions'])) {
-            // Preserve ACL conditions from module hooks
-            $conditions[] = $parameters['conditions'];
-            if (!empty($parameters['bind'])) {
-                $bind = array_merge($bind, $parameters['bind']);
-            }
-        }
 
         // Linkedid filter (exact match, highest priority)
         // WHY: If linkedid specified, it's most specific filter
@@ -314,7 +286,8 @@ class GetListAction
             $bind['did'] = '%' . $did . '%';
         }
 
-        $whereClause = !empty($conditions) ? implode(' AND ', $conditions) : '1=1';
+        $filter = $conditions === [] ? [] : ['conditions' => implode(' AND ', $conditions), 'bind' => $bind];
+        $queryParams = $scope->applyTo($filter);
 
         // Format response
         $responseData = [];
@@ -323,91 +296,31 @@ class GetListAction
         if ($grouped) {
             // ============ GROUPED PAGINATION LOGIC ============
             // WHY: Must paginate by groups (linkedid), not individual records
-            // STEP 1: Get paginated linkedids using raw SQL (fast!)
-            // STEP 2: Fetch only CDR records for these linkedids via ORM
+            // STEP 1: Get paginated linkedids
+            // STEP 2: Fetch the visible CDR records of these linkedids
             // STEP 3: Group and format
-            // PERFORMANCE: Raw SQL for aggregation, ORM only for final data fetch
 
-            $di = Di::getDefault();
-            $dbCDR = $di->get('dbCDR');
+            // Total unique linkedids for pagination metadata
+            $total = (int)CallDetailRecords::count($queryParams + ['distinct' => 'linkedid']);
 
-            // Convert Phalcon placeholders to PDO format for raw SQL
-            // WHY: Raw SQL uses PDO placeholders :name, but Phalcon ORM uses :name:
-            $whereRaw = $whereClause;
-            $bindForRawSql = $bind;
-
-            // Handle array placeholder {extNumbers:array} for IN clause
-            // WHY: Raw SQL doesn't support Phalcon's array binding, need to expand manually
-            if (isset($bindForRawSql['extNumbers']) && is_array($bindForRawSql['extNumbers'])) {
-                $placeholders = [];
-                foreach ($bindForRawSql['extNumbers'] as $idx => $number) {
-                    $key = "extNum{$idx}";
-                    $placeholders[] = ":{$key}";
-                    $bindForRawSql[$key] = $number;
-                }
-                // Replace {extNumbers:array} with :extNum0,:extNum1,:extNum2,...
-                $whereRaw = str_replace('{extNumbers:array}', implode(',', $placeholders), $whereRaw);
-                unset($bindForRawSql['extNumbers']);
-            }
-
-            // Handle array placeholder {filteredExtensions:array} for ACL filtering
-            // WHY: ModuleUsersUI adds CDR ACL filters with this placeholder
-            if (isset($bindForRawSql['filteredExtensions']) && is_array($bindForRawSql['filteredExtensions'])) {
-                $placeholders = [];
-                foreach ($bindForRawSql['filteredExtensions'] as $idx => $number) {
-                    $key = "filtExt{$idx}";
-                    $placeholders[] = ":{$key}";
-                    $bindForRawSql[$key] = $number;
-                }
-                // Replace {filteredExtensions:array} with :filtExt0,:filtExt1,:filtExt2,...
-                $whereRaw = str_replace('{filteredExtensions:array}', implode(',', $placeholders), $whereRaw);
-                unset($bindForRawSql['filteredExtensions']);
-            }
-
-            // Replace simple Phalcon placeholders (:name:) with PDO format (:name)
-            $whereRaw = str_replace(
-                [':linkedid:', ':idFrom:', ':dateFrom:', ':dateTo:', ':searchLike:', ':srcNum:', ':dstNum:', ':disposition:', ':did:'],
-                [':linkedid', ':idFrom', ':dateFrom', ':dateTo', ':searchLike', ':srcNum', ':dstNum', ':disposition', ':did'],
-                $whereRaw
-            );
-
-            // Replace dynamically created extNum placeholders
-            foreach ($bindForRawSql as $key => $value) {
-                if (strpos($key, 'extNum') === 0) {
-                    $whereRaw = str_replace(":{$key}:", ":{$key}", $whereRaw);
-                }
-            }
-
-            // Count total unique linkedids
-            // WHY: Need for pagination metadata
-            $countSql = "SELECT COUNT(DISTINCT linkedid) as total FROM cdr_general WHERE {$whereRaw}";
-            $totalRows = $dbCDR->fetchAll($countSql, \Phalcon\Db\Enum::FETCH_ASSOC, $bindForRawSql);
-            $total = !empty($totalRows) ? (int)$totalRows[0]['total'] : 0;
-
-            // Get paginated list of unique linkedids
-            // WHY: Only fetch linkedids for current page (memory efficient)
-            // WHY GROUP BY: For grouped mode, use MAX() aggregation to get correct sort value per linkedid
-            // Example: If sorting by 'id DESC', we want linkedid with MAX(id), not just any record's id
-            $linkedIdsSql = "
-                SELECT linkedid, MAX({$sortField}) as sort_value
-                FROM cdr_general
-                WHERE {$whereRaw}
-                GROUP BY linkedid
-                ORDER BY sort_value {$sortOrder}
-                LIMIT {$limit} OFFSET {$offset}
-            ";
-
-            $linkedIdsRows = $dbCDR->fetchAll($linkedIdsSql, \Phalcon\Db\Enum::FETCH_ASSOC, $bindForRawSql);
+            // Page of unique linkedids, each sorted by the MAX() value of its records
+            // Example: 'id DESC' means the linkedid with MAX(id), not any record's id
+            $linkedIdsRows = CallDetailRecords::find($queryParams + [
+                'columns' => "linkedid, MAX({$sortField}) AS sort_value",
+                'group' => 'linkedid',
+                'order' => "sort_value {$sortOrder}",
+                'limit' => $limit,
+                'offset' => $offset,
+            ])->toArray();
             $linkedIds = array_column($linkedIdsRows, 'linkedid');
 
             if (!empty($linkedIds)) {
-                // Fetch all CDR records for selected linkedids using ORM
-                // WHY: ORM handles object mapping and relationships well
-                $records = CallDetailRecords::find([
+                // Search filters are not repeated here, ACL is: a conversation may contain hidden legs
+                $records = CallDetailRecords::find($scope->applyTo([
                     'conditions' => 'linkedid IN ({linkedIds:array})',
                     'bind' => ['linkedIds' => $linkedIds],
                     'order' => "{$sortField} {$sortOrder}"
-                ]);
+                ]));
 
                 // Group by linkedid for display
                 $groupedData = self::groupByLinkedId($records);
@@ -427,15 +340,11 @@ class GetListAction
             // ============ INDIVIDUAL RECORD PAGINATION ============
             // WHY: Simple pagination for ungrouped view
 
-            $queryParams = [
-                'conditions' => $whereClause,
-                'bind' => $bind,
+            $records = CallDetailRecords::find($queryParams + [
                 'limit' => $limit,
                 'offset' => $offset,
                 'order' => "{$sortField} {$sortOrder}"
-            ];
-
-            $records = CallDetailRecords::find($queryParams);
+            ]);
 
             // Return individual records - convert to array for PHPStan
             $recordsArray = iterator_to_array($records);
@@ -444,10 +353,7 @@ class GetListAction
             }
 
             // Count total individual records
-            $total = CallDetailRecords::count([
-                'conditions' => $whereClause,
-                'bind' => $bind
-            ]);
+            $total = (int)CallDetailRecords::count($queryParams);
 
             // Get last ID
             if (!empty($recordsArray)) {
