@@ -1,4 +1,5 @@
 <?php
+
 /*
  * MikoPBX - free phone system for small business
  * Copyright © 2017-2025 Alexey Portnov and Nikolay Beketov
@@ -74,21 +75,15 @@ class ManagerConfTest extends TestCase
     }
 
     /**
-     * ";--" opens a block comment in Asterisk; an escaped ";" is a plain character.
+     * ";--" opens a block comment in Asterisk, which swallows the deny/permit lines below.
      */
-    public function testSemicolonInSecretIsEscaped(): void
+    public function testCommentsAreCut(): void
     {
-        $this->assertSame('pass\;--', $this->harden(['secret' => 'pass;--'])['secret']);
-        $this->assertSame('a\;b\;c', $this->harden(['secret' => 'a;b;c'])['secret']);
-    }
+        $this->assertSame('pass', $this->harden(['secret' => 'pass;--'])['secret']);
+        $this->assertSame('a\;b', $this->harden(['secret' => 'a\;b'])['secret']);
 
-    public function testEventfilterKeepsLinesAndLosesComments(): void
-    {
-        $filters = "!Event: Newexten\r\nEvent: Hangup";
-        $this->assertSame($filters, $this->harden(['eventfilter' => $filters])['eventfilter']);
-
-        $row = $this->harden(['eventfilter' => "--;write=all\nEvent: A ;-- note\nEvent: B\\;C"]);
-        $this->assertSame("--\nEvent: A \nEvent: B\\;C", $row['eventfilter']);
+        $row = $this->harden(['eventfilter' => "!Event: Newexten\r\n--;write=all\nEvent: A;-- note"]);
+        $this->assertSame("!Event: Newexten\n--\nEvent: A", $row['eventfilter']);
     }
 
     public function testBenignRowIsUnchanged(): void

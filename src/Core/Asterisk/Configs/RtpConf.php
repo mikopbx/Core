@@ -46,7 +46,7 @@ class RtpConf extends AsteriskConfigClass
     protected function generateConfigProtected(): void
     {
         $stunConfig = '';
-        $stun = trim(PbxSettings::getValueByKey(PbxSettings::RTP_STUN_SERVER));
+        $stun = trim(self::settingLine(PbxSettings::RTP_STUN_SERVER));
         if(!empty($stun)){
             $stunConfig = "stunaddr=$stun".PHP_EOL;
         }

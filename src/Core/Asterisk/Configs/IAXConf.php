@@ -136,7 +136,7 @@ class IAXConf extends AsteriskConfigClass
         $reg_strings = '';
         $prov_config = '';
 
-        $lang      = str_replace('_', '-', strtolower(PbxSettings::getValueByKey(PbxSettings::PBX_LANGUAGE)));
+        $lang      = str_replace('_', '-', strtolower(self::settingLine(PbxSettings::PBX_LANGUAGE)));
         $providers = $this->getProviders();
         foreach ($providers as $provider) {
             $manual_attributes = Util::parseIniSettings($provider['manualattributes']);

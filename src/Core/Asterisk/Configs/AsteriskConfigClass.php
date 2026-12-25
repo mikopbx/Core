@@ -584,17 +584,29 @@ class AsteriskConfigClass extends Injectable implements AsteriskConfigInterface
     }
 
     /**
-     * Cuts a value that goes into an Asterisk config file down to its first line.
+     * Cuts a value that goes into an Asterisk config file at its first line break or comment.
      *
      * Asterisk config files are line based: a line break inside a value starts a new option
-     * or a new [section], so a stored value must never carry one into the file.
+     * or a new [section]. An unescaped ";" starts a comment, and ";--" opens a block comment that
+     * swallows the lines below it, up to the end of the file. "\;" is a plain character.
      *
      * @param string $value Stored value.
-     * @return string The value up to the first CR, LF or NUL character.
+     * @return string The value up to the first CR, LF, NUL or unescaped ";".
      */
     public static function firstLine(string $value): string
     {
-        return substr($value, 0, strcspn($value, "\r\n\0"));
+        return preg_split('/[\r\n\0]|(?<!\\\\);/', $value, 2)[0];
+    }
+
+    /**
+     * Returns a PBX setting as a single value of an Asterisk config file, see firstLine().
+     *
+     * @param string $key PbxSettings key.
+     * @return string The setting value.
+     */
+    public static function settingLine(string $key): string
+    {
+        return self::firstLine(PbxSettings::getValueByKey($key));
     }
 
     /**

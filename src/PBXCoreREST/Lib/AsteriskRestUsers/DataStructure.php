@@ -21,6 +21,7 @@ declare(strict_types=1);
 
 namespace MikoPBX\PBXCoreREST\Lib\AsteriskRestUsers;
 
+use MikoPBX\Common\Models\AsteriskManagerUsers;
 use MikoPBX\PBXCoreREST\Lib\Common\AbstractDataStructure;
 use MikoPBX\PBXCoreREST\Lib\Common\OpenApiSchemaProvider;
 
@@ -239,12 +240,17 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
                 'description' => 'rest_param_aru_username',
                 'minLength' => 1,
                 'maxLength' => 50,
+                // The section name of ari.conf
+                'pattern' => AsteriskManagerUsers::USERNAME_PATTERN,
+                'x-strict-pattern' => true,
                 'sanitize' => 'text',
                 'required' => true,
                 'example' => 'api_user'
             ],
             'password' => [
                 'type' => 'string',
+                // Written into an Asterisk config file
+                'x-single-line' => true,
                 'format' => 'password',
                 'description' => 'rest_param_aru_password',
                 'minLength' => 8,

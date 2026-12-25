@@ -19,9 +19,11 @@
 
 namespace MikoPBX\Core\Asterisk\Configs;
 
+use MikoPBX\Common\Models\AsteriskManagerUsers;
 use MikoPBX\Common\Models\AsteriskRestUsers;
 use MikoPBX\Common\Models\PbxSettings;
 use MikoPBX\Core\System\Processes;
+use MikoPBX\Core\System\SystemMessages;
 use MikoPBX\Core\System\Util;
 use MikoPBX\Core\System\PasswordService;
 
@@ -96,12 +98,31 @@ class AriConf extends AsteriskConfigClass
     }
 
     /**
+     * Generates the ari.conf section of an ARI user.
+     *
+     * @param string $username Stored username, the section name.
+     * @param string $password Stored password.
+     * @return string|null The section, or null if the username cannot be a section name.
+     */
+    private static function generateUserSection(string $username, string $password): ?string
+    {
+        if (preg_match('/' . AsteriskManagerUsers::USERNAME_PATTERN . '/D', $username) !== 1) {
+            return null;
+        }
+
+        return "[$username]\n" .
+            "type = user\n" .
+            'password = ' . self::firstLine($password) . "\n" .
+            "password_format = plain\n"; // Using plain text passwords
+    }
+
+    /**
      * Generates the configuration for ari.conf.
      */
     protected function generateConfigProtected(): void
     {
         $ariEnabled = PbxSettings::getValueByKey(PbxSettings::ARI_ENABLED) === '1';
-        $allowedOrigins = PbxSettings::getValueByKey(PbxSettings::ARI_ALLOWED_ORIGINS);
+        $allowedOrigins = self::settingLine(PbxSettings::ARI_ALLOWED_ORIGINS);
         
         // If ARI is disabled, create minimal config
         if (!$ariEnabled) {
@@ -136,10 +157,16 @@ class AriConf extends AsteriskConfigClass
 
         // Generate configuration for each ARI user
         foreach ($users as $user) {
-            $conf .= "[{$user->username}]\n";
-            $conf .= "type = user\n";
-            $conf .= "password = {$user->password}\n";
-            $conf .= "password_format = plain\n"; // Using plain text passwords
+            $section = self::generateUserSection((string)$user->username, (string)$user->password);
+            if ($section === null) {
+                SystemMessages::sysLogMsg(
+                    __METHOD__,
+                    "ARI user id=$user->id is skipped: its username is not valid for ari.conf",
+                    LOG_WARNING
+                );
+                continue;
+            }
+            $conf .= $section;
             
             // Add read-only flag if needed (for monitoring users)
             // $conf .= "read_only = no\n";

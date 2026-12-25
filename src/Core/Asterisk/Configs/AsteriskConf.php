@@ -45,7 +45,7 @@ class AsteriskConf extends AsteriskConfigClass
      */
     protected function generateConfigProtected(): void
     {
-        $lang = PbxSettings::getValueByKey(PbxSettings::PBX_LANGUAGE);
+        $lang = self::settingLine(PbxSettings::PBX_LANGUAGE);
         $astetcdir = Directories::getDir(Directories::AST_ETC_DIR);
         $astagidir = Directories::getDir(Directories::AST_AGI_BIN_DIR);
         $astkeydir = $astetcdir;

@@ -273,24 +273,11 @@ class ManagerConf extends AsteriskConfigClass
             return null;
         }
         $row = self::firstLines($row, ['eventfilter']);
-        // An unescaped ";" cuts the password off, and ";--" opens a block comment that swallows
-        // the deny/permit lines below
-        $row['secret'] = str_replace(';', '\;', (string)$row['secret']);
-        $row['eventfilter'] = self::stripComments((string)($row['eventfilter'] ?? ''));
+        // Written as one eventfilter= line per stored line
+        $filters = preg_split('/\r\n|\r|\n/', (string)($row['eventfilter'] ?? ''));
+        $row['eventfilter'] = implode("\n", array_map(self::firstLine(...), $filters));
 
         return $row;
-    }
-
-    /**
-     * Cuts every line at its first unescaped ";", as Asterisk does with a comment. Without it
-     * ";--" would open a block comment that swallows the lines below.
-     *
-     * @param string $value Multi-line value.
-     * @return string The value without comments.
-     */
-    private static function stripComments(string $value): string
-    {
-        return (string)preg_replace('/(?<!\\\\);[^\r\n]*/', '', $value);
     }
 
     /**

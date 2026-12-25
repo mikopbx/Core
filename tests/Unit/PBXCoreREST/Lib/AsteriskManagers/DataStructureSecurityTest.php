@@ -30,6 +30,7 @@ final class DataStructureSecurityTest extends TestCase
         return [
             'secret LF'               => ['secret', "pass\nwrite=all"],
             'secret CRLF'             => ['secret', "pass\r\nread=all"],
+            'secret comment'          => ['secret', 'pass;--'],
             'secret NUL'              => ['secret', "pass\0x"],
             'username LF'             => ['username', "ops\nwrite=all"],
             'username section append' => ['username', 'admin](+)'],
@@ -41,7 +42,7 @@ final class DataStructureSecurityTest extends TestCase
     {
         self::assertSame([], DataStructure::validateInputData([
             'username' => 'Оператор 1 (CRM)',
-            'secret'   => 'S3cret;Pass[123]',
+            'secret'   => 'S3cret\;Pass[123]',
         ]));
     }
 

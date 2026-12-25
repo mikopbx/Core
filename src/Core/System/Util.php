@@ -29,6 +29,7 @@ use MikoPBX\Common\Providers\AmiConnectionListener;
 use MikoPBX\Common\Providers\LanguageProvider;
 use MikoPBX\Common\Providers\TranslationProvider;
 use MikoPBX\Core\Asterisk\AsteriskManager;
+use MikoPBX\Core\Asterisk\Configs\AsteriskConfigClass;
 use MikoPBX\Core\Asterisk\Configs\ExtensionsConf;
 use Phalcon\Di\Di;
 use ReflectionClass;
@@ -847,7 +848,8 @@ class Util
         // TRIMMING: Remove leading/trailing spaces and section markers
         $tmp_arr = explode("\n", $manual_attributes);
         foreach ($tmp_arr as &$row) {
-            $row = trim($row);
+            // A comment is dropped here: written into the config, ";--" would swallow the lines below
+            $row = trim(AsteriskConfigClass::firstLine(trim($row)));
             $pos = strpos($row, ']');
             if ($pos !== false && str_starts_with($row, '[')) {
                 $row = "\n" . substr($row, 0, $pos + 1);

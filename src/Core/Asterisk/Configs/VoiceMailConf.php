@@ -106,13 +106,13 @@ class VoiceMailConf extends AsteriskConfigClass
         }
 
         // Get the sender address from generalSettings or fallback to MailSMTPUsername
-        $from = PbxSettings::getValueByKey(PbxSettings::MAIL_SMTP_SENDER_ADDRESS);
+        $from = self::settingLine(PbxSettings::MAIL_SMTP_SENDER_ADDRESS);
         if (empty($from)) {
-            $from =  PbxSettings::getValueByKey(PbxSettings::MAIL_SMTP_USERNAME);
+            $from =  self::settingLine(PbxSettings::MAIL_SMTP_USERNAME);
         }
 
         // Get the PBX timezone and voicemail-sender path
-        $timezone = PbxSettings::getValueByKey(PbxSettings::PBX_TIMEZONE);
+        $timezone = self::settingLine(PbxSettings::PBX_TIMEZONE);
         $msmtpPath = Util::which('voicemail-sender');
 
         // Create the voicemail configuration string
@@ -140,7 +140,7 @@ class VoiceMailConf extends AsteriskConfigClass
 
         // Append voicemail context and mail_box to the configuration string
         $conf .= "[voicemailcontext]\n";
-        $mail_box = PbxSettings::getValueByKey(PbxSettings::VOICEMAIL_NOTIFICATIONS_EMAIL);
+        $mail_box = self::settingLine(PbxSettings::VOICEMAIL_NOTIFICATIONS_EMAIL);
         $conf .= "admin => admin," . Util::translate("user") . ",$mail_box,,attach=yes|tz=local|delete=yes\n";
 
         // Write the configuration string to voicemail.conf file

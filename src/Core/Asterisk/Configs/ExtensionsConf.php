@@ -87,7 +87,7 @@ class ExtensionsConf extends AsteriskConfigClass
         if (PbxSettings::getValueByKey(PbxSettings::PBX_RECORD_CALLS) === '1') {
             $monitorDir = Directories::getDir(Directories::AST_MONITOR_DIR);
             $conf .= "MONITOR_DIR=" . $monitorDir .PHP_EOL;
-            $conf .= "MONITOR_STEREO=" . PbxSettings::getValueByKey(PbxSettings::PBX_SPLIT_AUDIO_THREAD) .PHP_EOL;
+            $conf .= "MONITOR_STEREO=" . self::settingLine(PbxSettings::PBX_SPLIT_AUDIO_THREAD) . PHP_EOL;
         }
         if (PbxSettings::getValueByKey(PbxSettings::PBX_RECORD_CALLS_INNER) === '0') {
             $conf .= "MONITOR_INNER=0".PHP_EOL;

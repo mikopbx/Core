@@ -166,8 +166,8 @@ class ResParkingConf extends AsteriskConfigClass
      */
     public function getSettings(): void
     {
-        $this->ParkingExt       = PbxSettings::getValueByKey(PbxSettings::PBX_CALL_PARKING_EXT);
-        $this->ParkingFeature   = PbxSettings::getValueByKey(PbxSettings::PBX_CALL_PARKING_FEATURE);
+        $this->ParkingExt       = self::settingLine(PbxSettings::PBX_CALL_PARKING_EXT);
+        $this->ParkingFeature   = self::settingLine(PbxSettings::PBX_CALL_PARKING_FEATURE);
         $this->ParkingDuration  = (int)PbxSettings::getValueByKey(PbxSettings::PBX_CALL_PARKING_DURATION);
         $this->ParkingStartSlot = (int)PbxSettings::getValueByKey(PbxSettings::PBX_CALL_PARKING_START_SLOT);
         $this->ParkingEndSlot   = (int)PbxSettings::getValueByKey(PbxSettings::PBX_CALL_PARKING_END_SLOT);

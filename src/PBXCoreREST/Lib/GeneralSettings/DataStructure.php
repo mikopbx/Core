@@ -38,6 +38,19 @@ use MikoPBX\PBXCoreREST\Lib\Common\OpenApiSchemaProvider;
 class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvider
 {
     /**
+     * Settings written into Asterisk config files that have no field in this schema, but are
+     * still saved by SaveSettingsAction, which accepts every known PbxSettings key.
+     */
+    public const array CONFIG_SETTINGS_OUT_OF_SCHEMA = [
+        PbxSettings::SIP_REALM,
+        PbxSettings::PBX_TIMEZONE,
+        PbxSettings::PBX_CALL_PARKING_FEATURE,
+        PbxSettings::MAIL_SMTP_USERNAME,
+        PbxSettings::MAIL_SMTP_SENDER_ADDRESS,
+        PbxSettings::VOICEMAIL_NOTIFICATIONS_EMAIL,
+    ];
+
+    /**
      * Format settings data using OpenAPI schema
      *
      * @param array<string, mixed> $settings Raw settings data
@@ -263,6 +276,8 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             ],
             PbxSettings::PBX_LANGUAGE => [
                 'type' => 'string',
+                // Written into an Asterisk config file
+                'x-single-line' => true,
                 'description' => 'rest_schema_gs_pbx_language',
                 'sanitize' => 'string',
                 'default' => self::getDefaultValue(PbxSettings::PBX_LANGUAGE),
@@ -472,6 +487,8 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             ],
             PbxSettings::RTP_STUN_SERVER => [
                 'type' => 'string',
+                // Written into an Asterisk config file
+                'x-single-line' => true,
                 'description' => 'rest_schema_gs_rtp_stun_server',
                 'maxLength' => 255,
                 'sanitize' => 'string',
@@ -479,6 +496,8 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             ],
             PbxSettings::SIP_AUTH_PREFIX => [
                 'type' => 'string',
+                // Written into an Asterisk config file
+                'x-single-line' => true,
                 'description' => 'rest_schema_gs_sip_auth_prefix',
                 'maxLength' => 50,
                 'sanitize' => 'string',
@@ -599,6 +618,8 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             ],
             PbxSettings::ARI_ALLOWED_ORIGINS => [
                 'type' => 'string',
+                // Written into an Asterisk config file
+                'x-single-line' => true,
                 'description' => 'rest_schema_gs_ari_allowed_origins',
                 'sanitize' => 'string',
                 'example' => 'http://localhost:3000,https://example.com'
@@ -618,6 +639,8 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             // ========== FEATURES SETTINGS ==========
             PbxSettings::PBX_CALL_PARKING_EXT => [
                 'type' => 'string',
+                // Written into an Asterisk config file
+                'x-single-line' => true,
                 'description' => 'rest_schema_gs_call_parking_ext',
                 'pattern' => '^[0-9*#]+$',
                 'sanitize' => 'string',
@@ -644,6 +667,8 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             ],
             PbxSettings::PBX_FEATURE_ATTENDED_TRANSFER => [
                 'type' => 'string',
+                // Written into an Asterisk config file
+                'x-single-line' => true,
                 'description' => 'rest_schema_gs_attended_transfer',
                 'maxLength' => 10,
                 'sanitize' => 'string',
@@ -652,6 +677,8 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             ],
             PbxSettings::PBX_FEATURE_BLIND_TRANSFER => [
                 'type' => 'string',
+                // Written into an Asterisk config file
+                'x-single-line' => true,
                 'description' => 'rest_schema_gs_blind_transfer',
                 'maxLength' => 10,
                 'sanitize' => 'string',
@@ -660,6 +687,8 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             ],
             PbxSettings::PBX_FEATURE_PICKUP_EXTEN => [
                 'type' => 'string',
+                // Written into an Asterisk config file
+                'x-single-line' => true,
                 'description' => 'rest_schema_gs_pickup_exten',
                 'maxLength' => 10,
                 'sanitize' => 'string',
@@ -668,6 +697,8 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             ],
             PbxSettings::PBX_FEATURE_ATXFER_NO_ANSWER_TIMEOUT => [
                 'type' => 'string',
+                // Written into an Asterisk config file
+                'x-single-line' => true,
                 'description' => 'rest_schema_gs_atxfer_no_answer_timeout',
                 'sanitize' => 'string',
                 'default' => self::getDefaultValue(PbxSettings::PBX_FEATURE_ATXFER_NO_ANSWER_TIMEOUT),
@@ -693,6 +724,8 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             ],
             PbxSettings::PBX_FEATURE_ATXFER_ABORT => [
                 'type' => 'string',
+                // Written into an Asterisk config file
+                'x-single-line' => true,
                 'description' => 'rest_schema_gs_atxfer_abort',
                 'sanitize' => 'string',
                 'default' => self::getDefaultValue(PbxSettings::PBX_FEATURE_ATXFER_ABORT),

@@ -649,6 +649,16 @@ class SaveEmployeeAction extends AbstractSaveRecordAction
             if (empty($sanitizedData['sip_secret'])) {
                 $validationErrors[] = TranslationProvider::translate('ex_ValidateSecretEmpty');
             } else {
+                // The bulk paths do not run the schema validation of SaveRecordAction
+                $secretError = DataStructure::getSingleLineError(
+                    'sip_secret',
+                    ['x-single-line' => true],
+                    $sanitizedData['sip_secret']
+                );
+                if ($secretError !== null) {
+                    $validationErrors[] = $secretError;
+                }
+
                 // Use PasswordService for comprehensive validation
                 $passwordValidation = PasswordService::validate(
                     $sanitizedData['sip_secret'], 

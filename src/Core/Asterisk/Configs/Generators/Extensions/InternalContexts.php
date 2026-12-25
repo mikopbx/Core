@@ -341,7 +341,7 @@ class InternalContexts extends AsteriskConfigClass
         $conf .= 'exten => _[hit],1,Hangup()' . " \n";
 
         // Handle pickup extension if it exists.
-        $pickupExtension = PbxSettings::getValueByKey(PbxSettings::PBX_FEATURE_PICKUP_EXTEN);
+        $pickupExtension = self::settingLine(PbxSettings::PBX_FEATURE_PICKUP_EXTEN);
         if (!empty($pickupExtension)) {
             $conf .= 'exten => _' . $pickupExtension . $this->extensionPattern . ',1,Set(PICKUPEER=' . $this->technology . '/${FILTER(0-9,${EXTEN:2})})' . "\n\t";
             // For PJSIP channels: append X-CHAN-ID SIP header to PICKUPEER if present

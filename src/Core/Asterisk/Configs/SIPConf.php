@@ -387,8 +387,8 @@ class SIPConf extends AsteriskConfigClass
 
             if (trim($if_data['internet']) === '1') {
                 $topology       = trim($if_data['topology']??'');
-                $extipaddr      = trim($if_data['extipaddr']??'');
-                $exthostname    = trim($if_data['exthostname']??'');
+                $extipaddr      = self::firstLine(trim($if_data['extipaddr'] ?? ''));
+                $exthostname    = self::firstLine(trim($if_data['exthostname'] ?? ''));
                 // Compute dual-stack mode dynamically (IPv4 + IPv6 Manual both configured)
                 $dualStackMode  = $this->isDualStackInterface($if_data) ? '1' : '0';
             }
@@ -1261,7 +1261,7 @@ class SIPConf extends AsteriskConfigClass
     private function generateGeneralPj(): string
     {
         // Prepare configuration parameters
-        $langCode = PbxSettings::getValueByKey(PbxSettings::PBX_LANGUAGE); // Database format: ru_RU
+        $langCode = self::settingLine(PbxSettings::PBX_LANGUAGE); // Database format: ru_RU
         $asteriskLang = self::convertToAsteriskLanguageFormat($langCode);  // Asterisk format: ru-ru
 
         $pbxVersion = PbxSettings::getValueByKey(PbxSettings::PBX_VERSION);
@@ -1571,15 +1571,15 @@ class SIPConf extends AsteriskConfigClass
             "max_retries = " . self::MAX_RETRIES . "\n" .
             "forbidden_retry_interval = " . self::FORBIDDEN_RETRY_INTERVAL . "\n" .
             "fatal_retry_interval = " . self::FATAL_RETRY_INTERVAL . "\n" .
-            "expiration = " . PbxSettings::getValueByKey(PbxSettings::SIP_DEFAULT_EXPIRY) . "\n\n";
+            "expiration = " . self::settingLine(PbxSettings::SIP_DEFAULT_EXPIRY) . "\n\n";
 
         // Provider AOR template
         $conf .= "[provider-aor-base](!)\n" .
             "type = aor\n" .
             "max_contacts = " . self::MAX_CONTACTS_PROVIDER . "\n" .
-            "maximum_expiration = " . PbxSettings::getValueByKey(PbxSettings::SIP_MAX_EXPIRY) . "\n" .
-            "minimum_expiration = " . PbxSettings::getValueByKey(PbxSettings::SIP_MIN_EXPIRY) . "\n" .
-            "default_expiration = " . PbxSettings::getValueByKey(PbxSettings::SIP_DEFAULT_EXPIRY) . "\n\n";
+            "maximum_expiration = " . self::settingLine(PbxSettings::SIP_MAX_EXPIRY) . "\n" .
+            "minimum_expiration = " . self::settingLine(PbxSettings::SIP_MIN_EXPIRY) . "\n" .
+            "default_expiration = " . self::settingLine(PbxSettings::SIP_DEFAULT_EXPIRY) . "\n\n";
 
         // Provider endpoint template
         $conf .= $this->generateProviderEndpointTemplate();
@@ -1594,7 +1594,7 @@ class SIPConf extends AsteriskConfigClass
      */
     private function generateProviderEndpointTemplate(): string
     {
-        $langCode = PbxSettings::getValueByKey(PbxSettings::PBX_LANGUAGE); // Database format: ru_RU
+        $langCode = self::settingLine(PbxSettings::PBX_LANGUAGE); // Database format: ru_RU
         $codecConf = '';
         $codecs = $this->getCodecs();
         foreach ($codecs as $codec) {
@@ -2033,7 +2033,7 @@ class SIPConf extends AsteriskConfigClass
             'max_retries'              => (string)self::MAX_RETRIES,
             'forbidden_retry_interval' => (string)self::FORBIDDEN_RETRY_INTERVAL,
             'fatal_retry_interval'     => (string)self::FATAL_RETRY_INTERVAL,
-            'expiration'               => PbxSettings::getValueByKey(PbxSettings::SIP_DEFAULT_EXPIRY),
+            'expiration'               => self::settingLine(PbxSettings::SIP_DEFAULT_EXPIRY),
         ];
 
         // Unique parameters not in template.
@@ -2175,9 +2175,9 @@ class SIPConf extends AsteriskConfigClass
         $baseOptions = [
             'type'               => 'aor',
             'max_contacts'       => (string)self::MAX_CONTACTS_PROVIDER,
-            'maximum_expiration' => PbxSettings::getValueByKey(PbxSettings::SIP_MAX_EXPIRY),
-            'minimum_expiration' => PbxSettings::getValueByKey(PbxSettings::SIP_MIN_EXPIRY),
-            'default_expiration' => PbxSettings::getValueByKey(PbxSettings::SIP_DEFAULT_EXPIRY),
+            'maximum_expiration' => self::settingLine(PbxSettings::SIP_MAX_EXPIRY),
+            'minimum_expiration' => self::settingLine(PbxSettings::SIP_MIN_EXPIRY),
+            'default_expiration' => self::settingLine(PbxSettings::SIP_DEFAULT_EXPIRY),
         ];
 
         // Unique parameters not in template
@@ -2424,7 +2424,7 @@ class SIPConf extends AsteriskConfigClass
             $from_user   = $fromuser;
             $contactUser = $fromuser;
         }
-        $language   = PbxSettings::getValueByKey(PbxSettings::PBX_LANGUAGE);
+        $language   = self::settingLine(PbxSettings::PBX_LANGUAGE);
         $groupSize = count(ProviderIncomingContextResolver::sharedGroupMembers(
             $this->data_providers,
             $provider['context_id']
@@ -3130,7 +3130,7 @@ class SIPConf extends AsteriskConfigClass
      */
     public static function getSipRealm(): string
     {
-        $realm = PbxSettings::getValueByKey(PbxSettings::SIP_REALM);
+        $realm = self::settingLine(PbxSettings::SIP_REALM);
         if (!empty($realm)) {
             return $realm;
         }
@@ -3187,7 +3187,7 @@ class SIPConf extends AsteriskConfigClass
      */
     public function generatePeersPj(): string
     {
-        $langCode = PbxSettings::getValueByKey(PbxSettings::PBX_LANGUAGE); // Database format: ru_RU
+        $langCode = self::settingLine(PbxSettings::PBX_LANGUAGE); // Database format: ru_RU
         $conf = '';
         do {
             $data_peers = $this->getPeers();
@@ -3230,7 +3230,7 @@ class SIPConf extends AsteriskConfigClass
         // Set the options for the auth section
         $options = [
             'type'     => 'auth',
-            'username' => $peer['extension'].PbxSettings::getValueByKey(PbxSettings::SIP_AUTH_PREFIX),
+            'username' => $peer['extension'] . self::settingLine(PbxSettings::SIP_AUTH_PREFIX),
             'password' => $peer['secret'],
             'realm'    => self::getSipRealm(),
         ];

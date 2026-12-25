@@ -99,6 +99,13 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             }
         }
 
+        foreach ($definitions['request'] as $key => $definition) {
+            $singleLineError = self::getSingleLineError($key, $definition, $data[$key] ?? null);
+            if ($singleLineError !== null) {
+                $errors[] = $singleLineError;
+            }
+        }
+
         return [
             'valid' => empty($errors),
             'messages' => $errors
@@ -254,6 +261,8 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
             ],
             PbxSettings::MAIL_SMTP_USERNAME => [
                 'type' => 'string',
+                // Written into an Asterisk config file
+                'x-single-line' => true,
                 'description' => 'rest_schema_ms_username',
                 'maxLength' => 255,
                 'sanitize' => 'string',

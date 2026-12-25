@@ -185,8 +185,14 @@ class SaveSettingsAction extends AbstractSaveRecordAction
         $errors = [];
 
         foreach ($settingsData as $fieldName => $value) {
-            // Skip fields not defined in schema (they'll be ignored anyway)
+            // Fields not defined in the schema have no constraints of their own
             if (!isset($settingsProperties[$fieldName])) {
+                if (in_array($fieldName, DataStructure::CONFIG_SETTINGS_OUT_OF_SCHEMA, true)) {
+                    $singleLineError = DataStructure::getSingleLineError($fieldName, ['x-single-line' => true], $value);
+                    if ($singleLineError !== null) {
+                        $errors[] = $singleLineError;
+                    }
+                }
                 continue;
             }
 
@@ -237,6 +243,11 @@ class SaveSettingsAction extends AbstractSaveRecordAction
                 if ($length > $fieldDef['maxLength']) {
                     $errors[] = "Field '{$fieldName}' must be at most {$fieldDef['maxLength']} characters (got {$length})";
                 }
+            }
+
+            $singleLineError = DataStructure::getSingleLineError($fieldName, $fieldDef, $value);
+            if ($singleLineError !== null) {
+                $errors[] = $singleLineError;
             }
 
             // Validate pattern (regex)

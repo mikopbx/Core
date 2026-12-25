@@ -25,6 +25,7 @@ use MikoPBX\Common\Models\Extensions;
 use MikoPBX\Common\Models\SoundFiles;
 use MikoPBX\Common\Models\NetworkFilters;
 use MikoPBX\Common\Providers\TranslationProvider;
+use MikoPBX\Core\Asterisk\Configs\AsteriskConfigClass;
 
 /**
  * Abstract base class for REST API data structure creation
@@ -920,7 +921,8 @@ abstract class AbstractDataStructure
      * - enum: Value must be one of allowed values
      * - minimum/maximum: Integer/number must be within range
      * - maxLength: String must not be longer
-     * - x-single-line: String must not contain CR, LF or NUL (values written into config files)
+     * - x-single-line: String must not contain CR, LF, NUL or an unescaped ";" (values written into
+     *   Asterisk config files)
      * - pattern: not checked here; getSanitizationRules() applies it during sanitization
      *   (a mismatching value is replaced by its digits)
      * - x-strict-pattern: String must match `pattern`; such a field is not sanitized by its
@@ -1001,9 +1003,9 @@ abstract class AbstractDataStructure
                 }
             }
 
-            // Values written into line-based config files (Asterisk) must stay on one line
-            if (!empty($fieldDef['x-single-line']) && is_string($value) && strpbrk($value, "\r\n\0") !== false) {
-                $errors[] = "Field '{$fieldName}' must not contain line breaks";
+            $singleLineError = self::getSingleLineError($fieldName, $fieldDef, $value);
+            if ($singleLineError !== null) {
+                $errors[] = $singleLineError;
             }
 
             // A strict pattern is a constraint on the value, not a way to alter it
@@ -1018,6 +1020,28 @@ abstract class AbstractDataStructure
         }
 
         return $errors;
+    }
+
+    /**
+     * Checks a field marked `x-single-line`: its value is written into an Asterisk config file, where
+     * a line break starts a new option and an unescaped ";" starts a comment.
+     *
+     * @param string $fieldName Field name for the message
+     * @param array<string, mixed> $fieldDef Field definition
+     * @param mixed $value Value to check
+     * @return string|null Error message, or null if the value is valid
+     */
+    public static function getSingleLineError(string $fieldName, array $fieldDef, mixed $value): ?string
+    {
+        if (
+            empty($fieldDef['x-single-line'])
+            || !is_string($value)
+            || AsteriskConfigClass::firstLine($value) === $value
+        ) {
+            return null;
+        }
+
+        return "Field '{$fieldName}' must not contain line breaks or \";\"";
     }
 
     /**

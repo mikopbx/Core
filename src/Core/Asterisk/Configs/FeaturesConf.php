@@ -44,7 +44,7 @@ class FeaturesConf extends AsteriskConfigClass
      */
     public function extensionGlobals(): string
     {
-        $pickupExten = PbxSettings::getValueByKey(PbxSettings::PBX_FEATURE_PICKUP_EXTEN);
+        $pickupExten = self::settingLine(PbxSettings::PBX_FEATURE_PICKUP_EXTEN);
         return "PICKUP_EXTEN={$pickupExten}\n";
     }
 
@@ -55,34 +55,34 @@ class FeaturesConf extends AsteriskConfigClass
      */
     protected function generateConfigProtected(): void
     {
-        $atxTimeout = PbxSettings::getValueByKey(PbxSettings::PBX_FEATURE_ATXFER_NO_ANSWER_TIMEOUT);
+        $atxTimeout = self::settingLine(PbxSettings::PBX_FEATURE_ATXFER_NO_ANSWER_TIMEOUT);
         if (empty($atxTimeout)) {
             $atxTimeout = 45;
         }
 
-        $digitTimeout = PbxSettings::getValueByKey(PbxSettings::PBX_FEATURE_DIGIT_TIMEOUT);
+        $digitTimeout = self::settingLine(PbxSettings::PBX_FEATURE_DIGIT_TIMEOUT);
         if (empty($digitTimeout)) {
             $digitTimeout = 2500;
         }
 
-        $transferDigitTimeout = PbxSettings::getValueByKey(PbxSettings::PBX_FEATURE_TRANSFER_DIGIT_TIMEOUT);
+        $transferDigitTimeout = self::settingLine(PbxSettings::PBX_FEATURE_TRANSFER_DIGIT_TIMEOUT);
         if (empty($transferDigitTimeout)) {
             $transferDigitTimeout = 10;
         }
 
-        $pickupExten = PbxSettings::getValueByKey(PbxSettings::PBX_FEATURE_PICKUP_EXTEN);
+        $pickupExten = self::settingLine(PbxSettings::PBX_FEATURE_PICKUP_EXTEN);
         
-        $atxferAbort = PbxSettings::getValueByKey(PbxSettings::PBX_FEATURE_ATXFER_ABORT);
+        $atxferAbort = self::settingLine(PbxSettings::PBX_FEATURE_ATXFER_ABORT);
         if (empty($atxferAbort)) {
             $atxferAbort = '*0';
         }
         
-        $attendedTransfer = PbxSettings::getValueByKey(PbxSettings::PBX_FEATURE_ATTENDED_TRANSFER);
+        $attendedTransfer = self::settingLine(PbxSettings::PBX_FEATURE_ATTENDED_TRANSFER);
         if (empty($attendedTransfer)) {
             $attendedTransfer = '##';
         }
 
-        $blindTransfer = PbxSettings::getValueByKey(PbxSettings::PBX_FEATURE_BLIND_TRANSFER);
+        $blindTransfer = self::settingLine(PbxSettings::PBX_FEATURE_BLIND_TRANSFER);
         if (empty($blindTransfer)) {
             $blindTransfer = '**';
         }
