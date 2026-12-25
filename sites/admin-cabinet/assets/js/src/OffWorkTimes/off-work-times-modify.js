@@ -680,14 +680,13 @@ const outOfWorkTimeRecord = {
                 // Extract plain text provider name from HTML if needed
                 let providerName = route.providerid_represent || globalTranslate.ir_NoAssignedProvider;
                 // Remove HTML tags to get clean provider name for display
-                const tempDiv = document.createElement('div');
-                tempDiv.innerHTML = providerName;
-                const cleanProviderName = tempDiv.textContent || tempDiv.innerText || providerName;
+                const cleanProviderName = new DOMParser().parseFromString(providerName, 'text/html').body.textContent
+                    || providerName;
                 
                 groups[providerId] = {
                     providerId: providerId,  // Store actual provider ID
                     providerName: cleanProviderName,  // Clean name for display
-                    providerNameHtml: route.providerid_represent || providerName,  // Original HTML if needed
+                    providerNameHtml: SecurityUtils.sanitizeObjectRepresentations(providerName),
                     providerDisabled: route.providerDisabled || false,
                     generalRules: [],
                     specificRules: {}
@@ -777,7 +776,7 @@ const outOfWorkTimeRecord = {
     createRouteRow(route, associatedIds, ruleClass = '', showDIDIndicator = false) {
         const isChecked = associatedIds.includes(parseInt(route.id));
         const providerDisabled = route.providerDisabled ? 'disabled' : '';
-        let ruleDescription = route.rule_represent || '';
+        let ruleDescription = SecurityUtils.sanitizeRuleDescription(route.rule_represent);
         
         // Ensure provider ID is clean (no HTML)
         const providerId = route.provider || '';
@@ -797,9 +796,8 @@ const outOfWorkTimeRecord = {
             </div>` : 
             SecurityUtils.escapeHtml(route.note || '');
         
-        // Data attributes already safe from API
-        const safeProviderId = providerId;
-        const safeDid = route.number || '';
+        const safeProviderId = SecurityUtils.escapeHtml(providerId);
+        const safeDid = SecurityUtils.escapeHtml(route.number || '');
         
         return `
             <tr class="rule-row ${ruleClass}" id="${route.id}" 

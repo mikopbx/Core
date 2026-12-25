@@ -298,7 +298,7 @@ const ExtensionSelector = {
             
             // For Fomantic UI to work correctly with HTML content, data-text should contain the HTML
             // that will be displayed when the item is selected. Text is already sanitized in processExtensionResponse.
-            const maybeText = text ? `data-text="${text.replace(/"/g, '&quot;')}"` : '';
+            const maybeText = text ? `data-text="${SecurityUtils.escapeHtml(text)}"` : '';
             const maybeDisabled = option.disabled ? 'disabled ' : '';
             
             html += `<div class="${maybeDisabled}item" data-value="${ExtensionSelector.escapeHtml(value)}"${maybeText}>`;
@@ -355,7 +355,7 @@ const ExtensionSelector = {
                     const safeText = typeof SecurityUtils !== 'undefined'
                         ? SecurityUtils.sanitizeExtensionsApiContent(text)
                         : text;
-                    $menu.append(`<div class="item" data-value="${safeValue}" data-text="${safeText.replace(/"/g, '&quot;')}">${safeText}</div>`);
+                    $menu.append(`<div class="item" data-value="${safeValue}" data-text="${SecurityUtils.escapeHtml(safeText)}">${safeText}</div>`);
                 }
 
                 // Set selected value in dropdown
@@ -364,7 +364,7 @@ const ExtensionSelector = {
                 // Force text update if Semantic UI didn't pick it up
                 const $textElement = $dropdown.find('.text');
                 if ($textElement.length) {
-                    $textElement.html(text);
+                    $textElement.html(SecurityUtils.sanitizeObjectRepresentations(text));
                     // Remove default class to show text as selected, not placeholder
                     $textElement.removeClass('default');
                 }

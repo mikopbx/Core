@@ -230,103 +230,6 @@ window.SecurityUtils = {
     },
 
     /**
-     * Sanitize with comprehensive whitelist for all MikoPBX object representations
-     * 
-     * @private
-     * @param {string} text - Text to sanitize
-     * @returns {string} Sanitized text with preserved safe icons
-     */
-    _sanitizeWithWhitelist(text) {
-        if (!text) return '';
-        
-        // Comprehensive whitelist for all MikoPBX object types
-        // Synchronized with RecordRepresentationTrait.php icon classes
-        const allowedIconClasses = [
-            // Extension icons
-            'phone volume icon',
-            'php icon',
-            'sitemap icon',
-            'users icon',
-            'cogs icon',
-            'user outline icon',
-            'icons', // Container for multiple icons
-            'top right corner alternate mobile icon',
-
-            // Module icons
-            'puzzle piece icon',
-
-            // API & Manager icons
-            'key icon',
-            'asterisk icon',
-
-            // File icons
-            'file icon',
-
-            // Routing icons
-            'map signs icon',
-            'random icon',
-
-            // Schedule/time icons
-            'time icon',
-            'icon outline calendar alternate',
-            'icon outline calendar minus',
-            'icon clock outline',
-
-            // Network filter icons
-            'globe icon',
-            'home icon',
-            'shield alternate icon',
-            'ban icon',
-
-            // Sound file icons
-            'music icon',
-            'file audio icon',
-            'file audio outline icon',
-            'sound icon',
-
-            // Call queue icons
-            'call icon',
-            'phone icon',
-            'headphones icon',
-
-            // Provider icons
-            'server icon',
-            'cloud icon',
-            'plug icon',
-
-            // System icons
-            'settings icon',
-            'wrench icon',
-            'tool icon'
-        ];
-        
-        // Parse HTML safely
-        const tempDiv = document.createElement('div');
-        tempDiv.innerHTML = text;
-        
-        // Check all <i> tags
-        const iTags = tempDiv.querySelectorAll('i');
-        let isSafe = true;
-        
-        iTags.forEach(tag => {
-            const className = tag.className;
-            // Check if class is in whitelist or is a Fomantic UI flag
-            const isFlagIcon = /^flag\s+[\w\s]+$/.test(className.trim());
-            if (!allowedIconClasses.includes(className) && !isFlagIcon) {
-                isSafe = false;
-            }
-        });
-        
-        // If all icons are safe, return the original text
-        if (isSafe) {
-            return text;
-        }
-        
-        // If any unsafe icon found, escape all HTML
-        return this._escapeHtmlContent(text);
-    },
-    
-    /**
      * Sanitize text for use in HTML attributes
      * 
      * @param {string} text - Text to sanitize
@@ -441,41 +344,59 @@ window.SecurityUtils = {
      * // Returns: '&lt;script&gt;alert(&quot;XSS&quot;)&lt;/script&gt;'
      */
     sanitizeObjectRepresentations(text) {
+        return this._escapeExceptTags(text, this._getIconTagPattern());
+    },
+
+    /**
+     * Sanitize rule descriptions built by the REST API (routes, off-work time actions)
+     *
+     * Besides icons they contain <b> and <span class="callerid|provider"> from translations and templates.
+     *
+     * @param {string} text - Text to sanitize
+     * @returns {string} Safe HTML
+     */
+    sanitizeRuleDescription(text) {
+        return this._escapeExceptTags(
+            text,
+            new RegExp(`${this._getIconTagPattern().source}|<\\/?b>|<span class="(?:callerid|provider)">|<\\/span>`, 'gi'),
+        );
+    },
+
+    /**
+     * Pattern for icon tags: <i> with nothing but a class attribute of safe characters, and </i>
+     *
+     * @private
+     * @returns {RegExp} New global, case-insensitive pattern
+     */
+    _getIconTagPattern() {
+        return /<i\s+class=(?:"[\w\s-]+"|'[\w\s-]+')\s*>|<\/i>/gi;
+    },
+
+    /**
+     * Escape everything except the tags matching the pattern
+     *
+     * Entities already present in the text are kept: some callers pass the .html() of an element back.
+     *
+     * @private
+     * @param {string} text - Text to escape
+     * @param {RegExp} allowedTags - Global pattern of the tags to keep
+     * @returns {string} Safe HTML
+     */
+    _escapeExceptTags(text, allowedTags) {
         if (!text) return '';
-        
-        // Enhanced dangerous patterns specifically for extension representations
-        const dangerousPatterns = [
-            /<script[\s\S]*?<\/script>/gi,
-            /<iframe[\s\S]*?<\/iframe>/gi,
-            /<object[\s\S]*?<\/object>/gi,
-            /<embed[\s\S]*?>/gi,
-            /<form[\s\S]*?<\/form>/gi,
-            /<img[\s\S]*?>/gi,
-            /<svg[\s\S]*?<\/svg>/gi,
-            /<link[\s\S]*?>/gi,
-            /<meta[\s\S]*?>/gi,
-            /<style[\s\S]*?<\/style>/gi,
-            /javascript:/gi,
-            /data:text\/html/gi,
-            /on\w+\s*=/gi, // Event handlers like onclick, onload, etc.
-            /expression\s*\(/gi, // CSS expressions
-            /url\s*\(\s*javascript:/gi,
-            // Additional patterns to catch various XSS attempts
-            /<script\b/gi, // Script tags (even without closing)
-            /alert\s*\(/gi, // Alert function calls
-            /onerror\s*=/gi, // Specific onerror handler
-            /src\s*=\s*x\b/gi, // Common XSS pattern src=x 
-        ];
-        
-        // If any dangerous pattern is found, escape all HTML
-        for (const pattern of dangerousPatterns) {
-            if (pattern.test(text)) {
-                return this._escapeHtmlContent(text);
-            }
-        }
-        
-        // If no dangerous patterns found, use whitelist validation for safe icons
-        return this._sanitizeWithWhitelist(text);
+
+        const source = String(text);
+        const escape = part => this._escapeHtmlContent(part)
+            .replace(/&amp;(lt|gt|amp|quot|nbsp|#39)(;|\b)/g, '&$1;');
+        let result = '';
+        let position = 0;
+        source.replace(allowedTags, (tag, ...args) => {
+            const offset = args.find(arg => typeof arg === 'number');
+            result += escape(source.slice(position, offset)) + tag;
+            position = offset + tag.length;
+            return tag;
+        });
+        return result + escape(source.slice(position));
     },
 
     /**

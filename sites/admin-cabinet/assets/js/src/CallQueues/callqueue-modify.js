@@ -419,10 +419,8 @@ const callQueueModifyRest = {
             .attr('id', extension)
             .show();
         
-        // The callerid from API already contains safe HTML with icons
-        // Use it directly since the API provides pre-sanitized content
-        // This preserves icon markup like: <i class="icons"><i class="user outline icon"></i></i>
-        $newRow.find('.callerid').html(callerid);
+        // Keeps icon markup like: <i class="icons"><i class="user outline icon"></i></i>
+        $newRow.find('.callerid').html(SecurityUtils.sanitizeObjectRepresentations(callerid));
         
         // Add to table
         if ($(callQueueModifyRest.memberRow).length === 0) {

@@ -135,7 +135,7 @@ Object.assign(ExtensionsAPI, {
      */
     renderRepresent(el, represent, number) {
         if (represent && represent !== number) {
-            $(el).html(represent);
+            $(el).html(SecurityUtils.sanitizeObjectRepresentations(represent));
             return;
         }
         const cdrName = $(el).attr('data-cdr-name');
@@ -482,7 +482,7 @@ Object.assign(ExtensionsAPI, {
                 html += option.typeLocalized;
                 html += '</div>';
             }
-            const maybeText = (option[fields.text]) ? `data-text="${option[fields.text]}"` : '';
+            const maybeText = (option[fields.text]) ? `data-text="${SecurityUtils.escapeHtml(option[fields.text])}"` : '';
             const maybeDisabled = (option[fields.disabled]) ? 'disabled ' : '';
             html += `<div class="${maybeDisabled}item" data-value="${option[fields.value]}"${maybeText}>`;
             html += option[fields.name];

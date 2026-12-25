@@ -133,7 +133,7 @@ Object.assign(NetworkFiltersAPI, {
                 $select.empty();
                 data.forEach(filter => {
                     // Use 'represent' field from new API structure
-                    $select.append(`<option value="${filter.value}">${filter.represent}</option>`);
+                    $select.append(`<option value="${SecurityUtils.escapeHtml(filter.value)}">${SecurityUtils.sanitizeObjectRepresentations(filter.represent)}</option>`);
                 });
 
                 // Set current value and refresh dropdown

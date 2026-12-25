@@ -81,8 +81,7 @@ const incomingRoutes = {
                             return '';
                         }
                         
-                        // Use ready-to-use HTML representation from REST API (already safe from server)
-                        const description = row.rule_represent || '';
+                        const description = SecurityUtils.sanitizeRuleDescription(row.rule_represent);
                         const disabledClass = row.disabled ? 'disabled' : '';
                         return '<div class="' + disabledClass + '">' + description + '</div>';
                     }
@@ -114,9 +113,7 @@ const incomingRoutes = {
         // Helper function to extract plain text from HTML
         function extractTextFromHtml(htmlString) {
             if (!htmlString) return '';
-            const tempDiv = document.createElement('div');
-            tempDiv.innerHTML = htmlString;
-            return tempDiv.textContent || tempDiv.innerText || '';
+            return new DOMParser().parseFromString(htmlString, 'text/html').body.textContent || '';
         }
         
         // Add custom search function to DataTables

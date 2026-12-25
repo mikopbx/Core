@@ -63,7 +63,7 @@ const queueTable = {
                     render: function(data, type, row) {
                         if (type === 'display') {
                             // Display the representation
-                            return data || '—';
+                            return SecurityUtils.sanitizeObjectRepresentations(data) || '—';
                         }
                         // For search, use the pre-generated search_index from backend
                         return row.search_index || data || '';

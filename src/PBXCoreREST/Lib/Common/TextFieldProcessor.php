@@ -93,8 +93,9 @@ class TextFieldProcessor
         $dangerousTags = ['script', 'iframe', 'object', 'embed', 'applet', 'meta', 'link', 'style'];
         foreach ($dangerousTags as $tag) {
             $text = preg_replace('/<' . $tag . '\b[^<]*(?:(?!<\/' . $tag . '>)<[^<]*)*<\/' . $tag . '>/mi', '', $text);
-            // Also remove self-closing variants
-            $text = preg_replace('/<' . $tag . '\b[^>]*\/>/mi', '', $text);
+            // Also remove single tags: browsers do not need the closing one (<iframe srcdoc=...>), and an
+            // unterminated tag is completed by the markup that follows the value on the page
+            $text = preg_replace('/<\/?' . $tag . '\b[^>]*>?/i', '', $text);
         }
 
         // Remove javascript: protocol URLs

@@ -112,7 +112,7 @@ const SoundFilesSelector = {
             formattedResponse.success = true;
             $.each(response.data, (index, item) => {
                 formattedResponse.results.push({
-                    name: item.name,
+                    name: SecurityUtils.sanitizeObjectRepresentations(item.name),
                     value: item.value
                 });
             });

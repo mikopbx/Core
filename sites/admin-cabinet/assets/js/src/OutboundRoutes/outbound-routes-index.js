@@ -78,7 +78,7 @@ const outboundRoutes = {
                     render: function(data, type, row) {
                         const disabledClass = row.disabled ? 'disabled' : '';
                         // Rule description already includes provider info from backend
-                        const description = row.ruleDescription || '';
+                        const description = SecurityUtils.sanitizeRuleDescription(row.ruleDescription);
                         return `<div class="${disabledClass}">${description}</div>`;
                     }
                 },
