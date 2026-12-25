@@ -28,15 +28,40 @@ const UserPageTrackerAPI = {
     userPageTrackerPageView: `${Config.pbxUrl}/pbxcore/api/v3/user-page-tracker:pageView`, // Tracks the page view.
     userPageTrackerPageLeave: `${Config.pbxUrl}/pbxcore/api/v3/user-page-tracker:pageLeave`, // Tracks the page leave.
 
-        /**
+    /**
+     * Sends a tracking request. sendBeacon() cannot carry the Authorization header,
+     * while fetch() with keepalive can and still outlives the page.
+     *
+     * @param {string} url - The endpoint.
+     * @param {string} pageName - The name of the page.
+     * @returns {void}
+     */
+    send(url, pageName) {
+        if (!window.TokenManager || !window.TokenManager.accessToken) return;
+        fetch(url, {
+            method: 'POST',
+            keepalive: true,
+            headers: {
+                'Content-Type': 'application/json; charset=UTF-8',
+                Authorization: `Bearer ${window.TokenManager.accessToken}`,
+            },
+            body: JSON.stringify({pageName}),
+        }).catch(() => {});
+    },
+
+    /**
      * Tracks the page view.
      *
      * @param {string} pageName - The name of the page to track.
      * @returns {void}
      */
     UserPageTrackerPageView(pageName) {
-        const blob= new Blob([JSON.stringify({pageName: pageName,})], {type : 'application/json; charset=UTF-8'});
-        navigator.sendBeacon(UserPageTrackerAPI.userPageTrackerPageView, blob);
+        // The access token is kept in memory and is requested again on every page load
+        Promise.resolve(window.tokenManagerReady).then(() => {
+            // The tab may have been hidden while the token was on its way
+            if (document.visibilityState === 'hidden') return;
+            UserPageTrackerAPI.send(UserPageTrackerAPI.userPageTrackerPageView, pageName);
+        });
     },
 
     /**
@@ -46,7 +71,7 @@ const UserPageTrackerAPI = {
      * @returns {void}
      */
     UserPageTrackerPageLeave(pageName) {
-        const blob= new Blob([JSON.stringify({pageName: pageName,})], {type : 'application/json; charset=UTF-8'});
-        navigator.sendBeacon(UserPageTrackerAPI.userPageTrackerPageLeave, blob);
+        // Sent at once: a promise callback may not run while the page is unloading
+        UserPageTrackerAPI.send(UserPageTrackerAPI.userPageTrackerPageLeave, pageName);
     },
 }

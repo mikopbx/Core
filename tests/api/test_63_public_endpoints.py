@@ -21,7 +21,7 @@ Implementation Details:
 Migration Note (2025-12):
 - Removed legacy PUBLIC_ENDPOINTS constant from AuthenticationMiddleware
 - All public endpoints now use method-level or class-level SecurityType::PUBLIC attributes
-- Passkeys and UserPageTracker endpoints migrated to method-level attributes
+- Passkeys endpoints migrated to method-level attributes
 """
 
 import pytest
@@ -273,41 +273,18 @@ class TestPublicEndpointsMethodLevel:
 
         print(f"✓ Method-level PUBLIC: passkeys:authenticationFinish is public")
 
-    def test_08_user_page_tracker_page_view_without_auth(self):
-        """Test method-level PUBLIC - user-page-tracker:pageView"""
-        # pageView has method-level SecurityType::PUBLIC attribute
-
+    def test_08_user_page_tracker_requires_auth(self):
+        """GHSA-234v-gcqg-6x79: the page tracker is not public"""
         client = MikoPBXClient(API_URL)
 
-        response = client.session.post(
-            f"{API_URL}/user-page-tracker:pageView",
-            json={'pageName': '/test', 'expire': 300},
-            verify=False
-        )
-
-        # Should be public (not 401/403)
-        assert response.status_code not in [HTTP_UNAUTHORIZED, HTTP_FORBIDDEN], \
-            f"user-page-tracker:pageView should be public, got {response.status_code}"
-
-        print(f"✓ Method-level PUBLIC: user-page-tracker:pageView is public")
-
-    def test_09_user_page_tracker_page_leave_without_auth(self):
-        """Test method-level PUBLIC - user-page-tracker:pageLeave"""
-        # pageLeave has method-level SecurityType::PUBLIC attribute
-
-        client = MikoPBXClient(API_URL)
-
-        response = client.session.post(
-            f"{API_URL}/user-page-tracker:pageLeave",
-            json={'pageName': '/test'},
-            verify=False
-        )
-
-        # Should be public (not 401/403)
-        assert response.status_code not in [HTTP_UNAUTHORIZED, HTTP_FORBIDDEN], \
-            f"user-page-tracker:pageLeave should be public, got {response.status_code}"
-
-        print(f"✓ Method-level PUBLIC: user-page-tracker:pageLeave is public")
+        for method in ('pageView', 'pageLeave'):
+            response = client.session.post(
+                f"{API_URL}/user-page-tracker:{method}",
+                json={'pageName': 'AdminCabinet/Extensions/index'},
+                verify=False
+            )
+            assert response.status_code == HTTP_UNAUTHORIZED, \
+                f"user-page-tracker:{method} should require auth, got {response.status_code}"
 
     @pytest.mark.parametrize('as_multipart', [False, True], ids=['json', 'multipart'])
     def test_09_oversized_anonymous_request_is_not_queued(self, as_multipart):

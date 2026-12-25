@@ -126,7 +126,6 @@ class RestController extends BaseRestController
      *
      * @route POST /pbxcore/api/v3/user-page-tracker:pageView
      */
-    #[ResourceSecurity('user_page_tracker_page_view', requirements: [SecurityType::PUBLIC])]
     #[ApiDataSchema(
         schemaClass: DataStructure::class,
         type: 'detail'
@@ -141,6 +140,7 @@ class RestController extends BaseRestController
     #[ApiResponse(200, 'rest_response_200_page_tracked')]
     #[ApiResponse(400, 'rest_response_400_bad_request', 'PBXApiResult')]
     #[ApiResponse(401, 'rest_response_401_unauthorized', 'PBXApiResult')]
+    #[ApiResponse(403, 'rest_response_403_forbidden', 'PBXApiResult')]
     #[ApiResponse(422, 'rest_response_422_validation_error', 'PBXApiResult')]
     #[ApiResponse(500, 'rest_response_500_error', 'PBXApiResult')]
     public function pageView(): void
@@ -156,7 +156,6 @@ class RestController extends BaseRestController
      *
      * @route POST /pbxcore/api/v3/user-page-tracker:pageLeave
      */
-    #[ResourceSecurity('user_page_tracker_page_leave', requirements: [SecurityType::PUBLIC])]
     #[ApiDataSchema(
         schemaClass: DataStructure::class,
         type: 'list'
@@ -170,6 +169,7 @@ class RestController extends BaseRestController
     #[ApiResponse(200, 'rest_response_200_page_untracked')]
     #[ApiResponse(400, 'rest_response_400_bad_request', 'PBXApiResult')]
     #[ApiResponse(401, 'rest_response_401_unauthorized', 'PBXApiResult')]
+    #[ApiResponse(403, 'rest_response_403_forbidden', 'PBXApiResult')]
     #[ApiResponse(422, 'rest_response_422_validation_error', 'PBXApiResult')]
     #[ApiResponse(500, 'rest_response_500_error', 'PBXApiResult')]
     public function pageLeave(): void
