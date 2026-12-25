@@ -94,22 +94,6 @@ class SaveRecordAction extends AbstractSaveRecordAction
         }
 
         // ============================================================
-        // PHASE 1b: REJECT CONTROL CHARACTERS (SECURITY)
-        // WHY: username and secret are interpolated verbatim into the line-oriented
-        // /etc/asterisk/manager.conf. An embedded CR/LF would let a caller inject arbitrary
-        // AMI directives or a new [section] header (bypassing network filters, fail2ban ACLs
-        // and SYSTEM_MANAGERS protection); a NUL byte can truncate the value. The 'string'/
-        // 'sanitize' rules only trim and strip HTML, so they keep internal control characters.
-        // These fields never legitimately contain them, so reject with 422 rather than mangle.
-        // ============================================================
-        $controlCharErrors = self::validateNoControlChars($sanitizedData, ['username', 'secret']);
-        if (!empty($controlCharErrors)) {
-            $res->messages['error'] = $controlCharErrors;
-            $res->httpCode = 422; // Unprocessable Entity
-            return $res;
-        }
-
-        // ============================================================
         // PHASE 2: DETERMINE OPERATION TYPE FIRST
         // WHY: Need to know if CREATE/UPDATE/PATCH before validation
         // ============================================================
@@ -395,33 +379,5 @@ class SaveRecordAction extends AbstractSaveRecordAction
             $manager->permit = '127.0.0.1/255.255.255.255';
             $manager->deny = '0.0.0.0/0.0.0.0';
         }
-    }
-
-    /**
-     * Reject CR, LF and NUL in the given fields.
-     *
-     * These values are later interpolated verbatim into the line-oriented manager.conf
-     * (ManagerConf hardens them again via firstLines()); an embedded line break or NUL byte would let
-     * a caller inject arbitrary AMI directives or a new [section] header, bypassing network
-     * filters, fail2ban ACLs and SYSTEM_MANAGERS protection.
-     *
-     * @param array<string, mixed> $data   Sanitized input data.
-     * @param string[]             $fields Field names to check.
-     * @return string[] Validation error messages (empty if all checked fields are clean).
-     */
-    private static function validateNoControlChars(array $data, array $fields): array
-    {
-        $errors = [];
-        foreach ($fields as $field) {
-            if (
-                isset($data[$field])
-                && is_string($data[$field])
-                && preg_match('/[\r\n\x00]/', $data[$field]) === 1
-            ) {
-                $errors[] = "Field '{$field}' must not contain line breaks or null bytes";
-            }
-        }
-
-        return $errors;
     }
 }

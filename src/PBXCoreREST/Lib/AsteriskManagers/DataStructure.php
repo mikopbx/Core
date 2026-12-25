@@ -21,6 +21,7 @@ declare(strict_types=1);
 
 namespace MikoPBX\PBXCoreREST\Lib\AsteriskManagers;
 
+use MikoPBX\Common\Models\AsteriskManagerUsers;
 use MikoPBX\PBXCoreREST\Lib\Common\AbstractDataStructure;
 use MikoPBX\PBXCoreREST\Lib\Common\OpenApiSchemaProvider;
 
@@ -408,6 +409,9 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
                 'description' => 'rest_schema_am_username',
                 'minLength' => 1,
                 'maxLength' => 50,
+                // The section name of manager.conf
+                'pattern' => AsteriskManagerUsers::USERNAME_PATTERN,
+                'x-strict-pattern' => true,
                 'sanitize' => 'text',
                 'required' => true,
                 'example' => 'admin'
@@ -417,6 +421,8 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
                 'format' => 'password',
                 'description' => 'rest_schema_am_secret',
                 'maxLength' => 255,
+                // Written as a `secret=` line of manager.conf
+                'x-single-line' => true,
                 'sanitize' => 'string',
                 'required' => true, // Required for CREATE, but auto-generated if empty
                 'example' => 'securePassword123'

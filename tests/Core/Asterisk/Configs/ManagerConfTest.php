@@ -20,89 +20,88 @@
 namespace MikoPBX\Tests\Core\Asterisk\Configs;
 
 use MikoPBX\Core\Asterisk\Configs\ManagerConf;
-use MikoPBX\Tests\Unit\AbstractUnitTest;
+use PHPUnit\Framework\TestCase;
 
 /**
- * Regression test for the manager.conf CR/LF injection reported against ManagerConf:
- * a REST-supplied username/secret with an embedded line break could inject arbitrary AMI
- * directives or a new [section] header into /etc/asterisk/manager.conf. hardenManagerRow()
- * strips CR/LF/NUL from the row before it is rendered.
+ * Regression test for the manager.conf injection: a stored username, secret or event filter must
+ * not add a directive, a [section] or a block comment to /etc/asterisk/manager.conf.
  */
-class ManagerConfTest extends AbstractUnitTest
+class ManagerConfTest extends TestCase
 {
-    private function invokeHarden(array $row): array
-    {
-        $conf = (new \ReflectionClass(ManagerConf::class))->newInstanceWithoutConstructor();
+    private const string PAYLOAD = "pass\ndeny=0.0.0.0/0.0.0.0\npermit=0.0.0.0/0.0.0.0\nread=all\nwrite=all\n\n[x]";
 
-        return $this->invokeMethod($conf, 'hardenManagerRow', [$row]);
+    private function harden(array $row): ?array
+    {
+        $method = new \ReflectionMethod(ManagerConf::class, 'hardenManagerRow');
+
+        return $method->invoke(null, $row + ['username' => 'ops', 'secret' => 'x', 'eventfilter' => '']);
     }
 
-    /**
-     * The reported payload in secret collapses to its first line, so none of the injected
-     * deny/permit/read/write directives or the [ignored] header survive.
-     */
-    public function testHardenManagerRowStripsNewlineInjectionFromSecret(): void
+    public function testLineBreaksAreCutFromValues(): void
     {
-        $payload = "pass\ndeny=0.0.0.0/0.0.0.0\npermit=0.0.0.0/0.0.0.0\nread=all\nwrite=all\n\n[ignored]";
-
-        $row = $this->invokeHarden(['username' => 'ops', 'secret' => $payload]);
-
-        $this->assertSame('pass', $row['secret']);
-    }
-
-    /**
-     * A newline in username cannot break out of the [section] header.
-     */
-    public function testHardenManagerRowStripsNewlineInjectionFromUsername(): void
-    {
-        $row = $this->invokeHarden(['username' => "ops\nwrite=all", 'secret' => 'x']);
-
-        $this->assertSame('ops', $row['username']);
-    }
-
-    /**
-     * permit/deny (from network filters), CRLF and NUL variants are hardened too.
-     * A NUL byte truncates the value at that point (firstLine uses strcspn on "\r\n\0").
-     */
-    public function testHardenManagerRowStripsPermitDenyAndCrNul(): void
-    {
-        $row = $this->invokeHarden([
+        $row = $this->harden([
+            'secret' => self::PAYLOAD,
             'deny'   => "0.0.0.0/0.0.0.0\r\nwrite=all",
             'permit' => "127.0.0.1/255.255.255.255\nread=all",
-            'secret' => "pass\0injected",
         ]);
 
+        $this->assertSame('pass', $row['secret']);
         $this->assertSame('0.0.0.0/0.0.0.0', $row['deny']);
         $this->assertSame('127.0.0.1/255.255.255.255', $row['permit']);
-        $this->assertSame('pass', $row['secret']);
+        $this->assertSame('pass', $this->harden(['secret' => "pass\0injected"])['secret']);
     }
 
     /**
-     * eventfilter must stay multi-line: it is intentionally parsed line by line and each line
-     * is re-emitted as its own eventfilter= directive, so collapsing it would drop filters.
+     * @dataProvider unsafeUsernames
      */
-    public function testHardenManagerRowKeepsEventfilterMultiline(): void
+    public function testRowWithUnsafeUsernameIsDropped(?string $username): void
     {
-        $eventfilter = "!Event: Newexten\n!UserEvent: CdrConnector";
+        $this->assertNull($this->harden(['username' => $username]));
+    }
 
-        $row = $this->invokeHarden(['username' => 'ops', 'secret' => 'x', 'eventfilter' => $eventfilter]);
-
-        $this->assertSame($eventfilter, $row['eventfilter']);
+    public static function unsafeUsernames(): array
+    {
+        return [
+            'null'                    => [null],
+            'empty'                   => [''],
+            'line break'              => ["admin\nwrite=all"],
+            'trailing line break'     => ["admin\n"],
+            'carriage return'         => ["admin\rx"],
+            'NUL'                     => ["admin\0x"],
+            'section append'          => ['admin](+)'],
+            'comment'                 => ['admin;--'],
+        ];
     }
 
     /**
-     * Regression guard: a benign row is returned unchanged.
+     * ";--" opens a block comment in Asterisk; an escaped ";" is a plain character.
      */
-    public function testHardenManagerRowLeavesBenignRowUnchanged(): void
+    public function testSemicolonInSecretIsEscaped(): void
+    {
+        $this->assertSame('pass\;--', $this->harden(['secret' => 'pass;--'])['secret']);
+        $this->assertSame('a\;b\;c', $this->harden(['secret' => 'a;b;c'])['secret']);
+    }
+
+    public function testEventfilterKeepsLinesAndLosesComments(): void
+    {
+        $filters = "!Event: Newexten\r\nEvent: Hangup";
+        $this->assertSame($filters, $this->harden(['eventfilter' => $filters])['eventfilter']);
+
+        $row = $this->harden(['eventfilter' => "--;write=all\nEvent: A ;-- note\nEvent: B\\;C"]);
+        $this->assertSame("--\nEvent: A \nEvent: B\\;C", $row['eventfilter']);
+    }
+
+    public function testBenignRowIsUnchanged(): void
     {
         $row = [
-            'username' => 'operator',
-            'secret'   => 'S3cret',
-            'deny'     => '0.0.0.0/0.0.0.0',
-            'permit'   => '127.0.0.1/255.255.255.255',
-            'call'     => 'readwrite',
+            'username'    => 'Оператор 1 (CRM)',
+            'secret'      => 'S3cret"$#=[]',
+            'deny'        => '0.0.0.0/0.0.0.0',
+            'permit'      => '127.0.0.1/255.255.255.255',
+            'call'        => 'readwrite',
+            'eventfilter' => '!Event: Newexten',
         ];
 
-        $this->assertSame($row, $this->invokeHarden($row));
+        $this->assertSame($row, $this->harden($row));
     }
 }

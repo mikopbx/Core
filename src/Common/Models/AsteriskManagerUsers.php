@@ -34,6 +34,13 @@ use Phalcon\Filter\Validation\Validator\Uniqueness as UniquenessValidator;
 class AsteriskManagerUsers extends ModelsBase
 {
     /**
+     * Characters allowed in a username. It is written as a [section] name of manager.conf, where
+     * "]" closes the name ("admin](+)" extends the [admin] section), ";" starts a comment and
+     * a line break starts a new line. All other characters keep working for existing users.
+     */
+    public const string USERNAME_PATTERN = '^[^\];\x00-\x1F]+$';
+
+    /**
      * AMI users ID
      *
      * @Primary
@@ -219,7 +226,8 @@ class AsteriskManagerUsers extends ModelsBase
     }
 
     /**
-     * Checks whether another AMI user already has this username.
+     * Checks whether another AMI user already has this username. The case is ignored, as in
+     * Asterisk: there [Admin] overrides [admin].
      *
      * @param string $username Username to check
      * @param int $exceptId ID of the user being edited (0 for a new one)
@@ -228,7 +236,7 @@ class AsteriskManagerUsers extends ModelsBase
     public static function isUsernameTaken(string $username, int $exceptId = 0): bool
     {
         return self::findFirst([
-            'conditions' => 'username = :username: AND id != :id:',
+            'conditions' => 'LOWER(username) = LOWER(:username:) AND id != :id:',
             'bind' => [
                 'username' => $username,
                 'id' => $exceptId,
