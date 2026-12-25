@@ -413,9 +413,11 @@ class SaveRecordAction extends AbstractSaveRecordAction
     {
         $errors = [];
         foreach ($fields as $field) {
-            if (isset($data[$field])
+            if (
+                isset($data[$field])
                 && is_string($data[$field])
-                && preg_match('/[\r\n\x00]/', $data[$field]) === 1) {
+                && preg_match('/[\r\n\x00]/', $data[$field]) === 1
+            ) {
                 $errors[] = "Field '{$field}' must not contain line breaks or null bytes";
             }
         }
