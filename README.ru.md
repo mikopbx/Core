@@ -87,6 +87,7 @@ MikoPBX можно развернуть несколькими способам�
 ### Первые шаги после установки
 
 Откройте веб-интерфейс и войдите с учётными данными по умолчанию — логин: `admin`, пароль: `admin`.
+В облачных образах начальный пароль — идентификатор инстанса, а в Docker его можно задать переменной окружения `WEB_ADMIN_PASSWORD`.
 Затем следуйте [руководству по быстрому старту](https://docs.mikopbx.ru/mikopbx/readme/quick-start).
 
 ## Возможности
@@ -100,8 +101,8 @@ MikoPBX можно развернуть несколькими способам�
 * Fail2Ban, файервол iptables, аутентификация WebAuthn/Passkey.
 * Модульная архитектура с маркетплейсом плагинов.
 * PHP 8.4, [Phalcon Framework](https://phalcon.io), Nginx, Redis.
-* REST API с 259+ эндпоинтами и JWT-аутентификацией.
-* Облачный автопровижининг (AWS, GCP, Azure, DigitalOcean, Vultr, Yandex Cloud, VK Cloud, Alibaba Cloud).
+* REST API с 340+ эндпоинтами и JWT-аутентификацией.
+* Облачный автопровижининг (AWS, GCP, Azure, DigitalOcean, Vultr, Yandex Cloud, VK Cloud, Cloud.ru, Selectel, Alibaba Cloud).
 * Кодовая база соответствует стандартам PSR и Airbnb JS style.
 
 ## Системные требования
@@ -141,7 +142,7 @@ MikoPBX — это самодостаточный Linux-дистрибутив, 
 | **Asterisk** | 22 | Движок АТС с PJSIP-стеком |
 | **PHP** | 8.4 | Среда исполнения |
 | **Phalcon** | 5 | Высокопроизводительный PHP-фреймворк |
-| **Nginx** | 1.29 | Веб-сервер с поддержкой WebSocket (nchan) |
+| **Nginx** | 1.31 | Веб-сервер с поддержкой WebSocket (nchan) |
 | **Redis** | 7 | Кеш, сессии и очередь API |
 | **Beanstalkd** | 1.12 | Обработка фоновых задач |
 | **Fail2Ban** | 1 | Защита от вторжений |
@@ -155,7 +156,7 @@ src/
 ├── Common/           # Модели, переводы, провайдеры DI
 ├── Core/             # Конфигурации Asterisk, системные утилиты, воркеры
 ├── Modules/          # Фреймворк модулей
-├── PBXCoreREST/      # REST API (49 контроллеров, 259+ эндпоинтов)
+├── PBXCoreREST/      # REST API (49 контроллеров, 340+ эндпоинтов)
 └── Service/          # Сервисный слой
 ```
 
