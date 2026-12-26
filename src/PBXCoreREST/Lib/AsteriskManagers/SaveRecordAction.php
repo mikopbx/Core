@@ -82,12 +82,6 @@ class SaveRecordAction extends AbstractSaveRecordAction
                 $sanitizedData['id'] = $recordId;
             }
 
-            // Special handling for networkfilterid: convert 'none' to null
-            if (isset($sanitizedData['networkfilterid']) &&
-                ($sanitizedData['networkfilterid'] === 'none' || $sanitizedData['networkfilterid'] === '')) {
-                $sanitizedData['networkfilterid'] = null;
-            }
-
         } catch (\Exception $e) {
             $res->messages['error'][] = $e->getMessage();
             return $res;
@@ -203,6 +197,11 @@ class SaveRecordAction extends AbstractSaveRecordAction
             return $res;
         }
 
+        // 'none' and '' are stored as null; converted after validation, which rejects a null value
+        if (in_array($sanitizedData['networkfilterid'] ?? null, ['none', ''], true)) {
+            $sanitizedData['networkfilterid'] = null;
+        }
+
         // ============================================================
         // PHASE 6: SAVE TO DATABASE
         // WHY: All-or-nothing transaction
@@ -239,7 +238,7 @@ class SaveRecordAction extends AbstractSaveRecordAction
                 }
 
                 // Process network filter
-                // WHY array_key_exists: Phase 1 converts 'none' to null. isset() returns false for null,
+                // WHY array_key_exists: Phase 5 converts 'none' to null. isset() returns false for null,
                 // which would skip clearing the filter on UPDATE/PATCH when user picks "any address".
                 if (array_key_exists('networkfilterid', $sanitizedData) || $isNewRecord) {
                     self::processNetworkFilter($manager, $sanitizedData);

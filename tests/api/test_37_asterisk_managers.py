@@ -951,5 +951,70 @@ class TestAsteriskManagersEdgeCases:
         print(f"\n✓ All system managers are properly protected from modification/deletion")
 
 
+class TestAsteriskManagerNetworkFilter:
+    """Values of networkfilterid accepted when an AMI user is saved"""
+
+    INVALID = ['abc', 'x5', '0', '-1', '5 none', 'LOCALHOST']
+
+    @pytest.fixture(scope='class')
+    def filter_id(self, api_client):
+        rule = api_client.post('firewall', {
+            'network': '198.51.100.0', 'subnet': '24', 'description': 'AMI user filter test'
+        })
+        assert_api_success(rule, "Failed to create a network filter")
+        yield str(rule['data']['id'])
+        api_client.delete(f"firewall/{rule['data']['id']}")
+
+    @pytest.fixture
+    def manager_id(self, api_client, filter_id):
+        manager = api_client.post('asterisk-managers', self._body(filter_id))
+        assert_api_success(manager, "Failed to create AMI user")
+        yield manager['data']['id']
+        api_client.delete(f"asterisk-managers/{manager['data']['id']}")
+
+    @staticmethod
+    def _body(value):
+        return {'username': 'test_network_filter', 'secret': 'NetFilter_Test_1', 'networkfilterid': value}
+
+    @staticmethod
+    def _stored(api_client, manager_id):
+        return api_client.get(f'asterisk-managers/{manager_id}')['data']['networkfilterid']
+
+    @pytest.mark.parametrize('value', INVALID)
+    def test_01_invalid_value_is_refused_on_create(self, api_client, value):
+        with pytest.raises(requests.HTTPError) as error:
+            created = api_client.post('asterisk-managers', self._body(value))
+            api_client.delete(f"asterisk-managers/{created['data']['id']}")
+        assert error.value.response.status_code == 422
+
+    @pytest.mark.parametrize('method', ['put', 'patch'])
+    @pytest.mark.parametrize('value', INVALID)
+    def test_02_invalid_value_keeps_stored_filter(self, api_client, manager_id, filter_id, method, value):
+        with pytest.raises(requests.HTTPError) as error:
+            getattr(api_client, method)(f'asterisk-managers/{manager_id}', self._body(value))
+        assert error.value.response.status_code == 422
+        assert self._stored(api_client, manager_id) == filter_id
+
+    @pytest.mark.parametrize('method', ['put', 'patch'])
+    @pytest.mark.parametrize('value, stored', [('localhost', 'localhost'), ('none', 'none'), ('', 'none')])
+    def test_03_valid_value_is_saved(self, api_client, manager_id, filter_id, method, value, stored):
+        # The manager fixture already covers creation with an existing filter ID
+        url = f'asterisk-managers/{manager_id}'
+        assert self._stored(api_client, manager_id) == filter_id
+        assert_api_success(getattr(api_client, method)(url, self._body(value)), "Update failed")
+        assert self._stored(api_client, manager_id) == stored
+        assert_api_success(api_client.patch(url, self._body(filter_id)), "Update failed")
+        assert self._stored(api_client, manager_id) == filter_id
+
+    @pytest.mark.parametrize('value, stored', [('localhost', 'localhost'), ('none', 'none'), ('', 'none')])
+    def test_04_valid_value_is_saved_on_create(self, api_client, value, stored):
+        created = api_client.post('asterisk-managers', self._body(value))
+        assert_api_success(created, "Failed to create AMI user")
+        try:
+            assert self._stored(api_client, created['data']['id']) == stored
+        finally:
+            api_client.delete(f"asterisk-managers/{created['data']['id']}")
+
+
 if __name__ == '__main__':
     pytest.main([__file__, '-v', '-s'])

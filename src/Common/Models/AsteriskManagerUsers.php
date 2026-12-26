@@ -155,9 +155,9 @@ class AsteriskManagerUsers extends ModelsBase
     public ?string $command = '';
 
     /**
-     * ID of the network filter associated with the user
+     * ID of the network filter associated with the user, or NetworkFilters::LOCALHOST_FILTER_ID
      *
-     * @Column(type="integer", nullable=true)
+     * @Column(type="string", nullable=true)
      */
     public ?string $networkfilterid = '';
 
