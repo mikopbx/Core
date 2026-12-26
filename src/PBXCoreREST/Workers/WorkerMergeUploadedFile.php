@@ -135,7 +135,6 @@ class WorkerMergeUploadedFile extends WorkerBase
         $this->publishEvent('merge-complete', [
             'progress' => 100,
             'status' => FilesConstants::UPLOAD_COMPLETE,
-            'filePath' => $settings['fullUploadedFileName'],
             'fileSize' => $resultFileSize
         ]);
 

@@ -19,6 +19,7 @@
 
 namespace MikoPBX\PBXCoreREST\Lib;
 
+use MikoPBX\PBXCoreREST\Lib\Files\UploadFileAction as FilesUploadFileAction;
 use MikoPBX\PBXCoreREST\Lib\SoundFiles\DeleteRecordAction;
 use MikoPBX\PBXCoreREST\Lib\SoundFiles\GetRecordAction;
 use MikoPBX\PBXCoreREST\Lib\SoundFiles\GetListAction;
@@ -91,6 +92,7 @@ class SoundFilesManagementProcessor extends Injectable
 
         $actionString = $request['action'];
         $data = $request['data'];
+        $data['uploadOwner'] = FilesUploadFileAction::uploadOwner($request['sessionContext'] ?? []);
 
         // Type-safe action matching with enum
         $action = SoundFileAction::tryFrom($actionString);

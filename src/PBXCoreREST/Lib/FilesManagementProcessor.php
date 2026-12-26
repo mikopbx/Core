@@ -20,6 +20,7 @@
 namespace MikoPBX\PBXCoreREST\Lib;
 
 use MikoPBX\PBXCoreREST\Lib\Files\DownloadNewFirmwareAction;
+use MikoPBX\PBXCoreREST\Lib\Files\FilesConstants;
 use MikoPBX\PBXCoreREST\Lib\Files\FirmwareDownloadStatusAction;
 use MikoPBX\PBXCoreREST\Lib\Files\GetFileContentAction;
 use MikoPBX\PBXCoreREST\Lib\Files\RemoveAudioFileAction;
@@ -90,6 +91,7 @@ class FilesManagementProcessor extends Injectable
 
         // Pass client IP from session context for rate limiting
         $data['clientIp'] = $request['sessionContext']['remote_addr'] ?? '';
+        $data['uploadOwner'] = UploadFileAction::uploadOwner($request['sessionContext'] ?? []);
 
         // Type-safe action matching with enum
         $action = FileAction::tryFrom($actionString);
@@ -176,7 +178,16 @@ class FilesManagementProcessor extends Injectable
         // Support both 'resumableIdentifier' (v3 API) and 'id' (legacy) for backward compatibility
         $uploadId = $data['resumableIdentifier'] ?? $data['id'] ?? '';
 
-        return StatusUploadFileAction::main($uploadId);
+        $res = StatusUploadFileAction::main($uploadId);
+        if (($res->data[FilesConstants::D_STATUS] ?? '') !== FilesConstants::STATUS_NOT_FOUND || $uploadId === '') {
+            return $res;
+        }
+
+        // The client may ask with the identifier it has sent, not with the upload_id from the response
+        $ownStatus = StatusUploadFileAction::main(
+            UploadFileAction::scopedUploadId($uploadId, $data['uploadOwner'])
+        );
+        return $ownStatus->success ? $ownStatus : $res;
     }
 
     /**

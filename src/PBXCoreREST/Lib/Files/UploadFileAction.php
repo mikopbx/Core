@@ -193,7 +193,10 @@ class UploadFileAction extends Injectable
             $res->messages['error'] = 'Invalid resumableIdentifier';
             return $res;
         }
-        $parameters['resumableIdentifier'] = $safeIdentifier;
+        $parameters['resumableIdentifier'] = self::scopedUploadId(
+            $safeIdentifier,
+            (string)($parameters['uploadOwner'] ?? '')
+        );
 
         // Also coerce the chunk number to an integer — it participates in
         // shell paths below and must not carry metacharacters.
@@ -291,6 +294,36 @@ class UploadFileAction extends Injectable
         }
 
         return $res;
+    }
+
+    /**
+     * Identifies the user or the API key that uploads a file.
+     *
+     * @param array<string, mixed> $sessionContext Session context of the REST request, empty for a local request
+     *
+     * @return string
+     */
+    public static function uploadOwner(array $sessionContext): string
+    {
+        return (string)json_encode([
+            $sessionContext['role'] ?? null,
+            $sessionContext['user_name'] ?? null,
+            $sessionContext['token_id'] ?? null,
+        ]);
+    }
+
+    /**
+     * Puts the uploads of every owner into a separate namespace. The browser builds the identifier from the
+     * size and the name of the file, so another user could guess it and overwrite a file waiting for its use.
+     *
+     * @param string $identifier Identifier sent by the client
+     * @param string $owner Result of uploadOwner()
+     *
+     * @return string Upload ID, the client gets it in the response
+     */
+    public static function scopedUploadId(string $identifier, string $owner): string
+    {
+        return substr(hash('sha256', $owner), 0, 16) . '-' . $identifier;
     }
 
     /**

@@ -82,6 +82,32 @@ class UploadFileActionSecurityTest extends TestCase
         $this->assertFalse($this->validate('prompt.exe', '', 'sound')['valid']);
     }
 
+    /**
+     * Two users who send the same identifier must not share an upload directory.
+     */
+    public function testUploadsOfDifferentOwnersAreSeparated(): void
+    {
+        $contexts = [
+            'admin' => ['role' => 'admins', 'user_name' => 'admin', 'token_id' => null],
+            'role' => ['role' => 'UsersUIRoleID1', 'user_name' => 'snd', 'token_id' => null],
+            'same login, other role' => ['role' => 'UsersUIRoleID1', 'user_name' => 'admin', 'token_id' => null],
+            'API key' => ['token_id' => '1'],
+            'other API key' => ['token_id' => '2'],
+            'local request' => [],
+        ];
+        $ids = [];
+        foreach ($contexts as $context) {
+            $ids[] = UploadFileAction::scopedUploadId('818-Modulezip', UploadFileAction::uploadOwner($context));
+        }
+
+        $this->assertCount(count($contexts), array_unique($ids));
+        $this->assertSame(
+            $ids[0],
+            UploadFileAction::scopedUploadId('818-Modulezip', UploadFileAction::uploadOwner($contexts['admin']))
+        );
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{16}-818-Modulezip$/', $ids[0]);
+    }
+
     public function testResumableBrowserMimeTypeIsRecognized(): void
     {
         $method = new ReflectionMethod(UploadFileAction::class, 'resolveMimeType');
