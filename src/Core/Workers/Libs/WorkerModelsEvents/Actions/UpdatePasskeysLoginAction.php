@@ -67,8 +67,9 @@ class UpdatePasskeysLoginAction implements ReloadActionInterface
 
             // Update all passkeys to new login
             if (count($passkeys) > 0) {
+                // #1518: read all rows before the first write, see CodecSync::applyDefaultCodecSet()
                 /** @var UserPasskeys $passkey */
-                foreach ($passkeys as $passkey) {
+                foreach (iterator_to_array($passkeys, false) as $passkey) {
                     $passkey->login = $newLogin;
                     $passkey->save();
                 }

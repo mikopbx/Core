@@ -535,7 +535,8 @@ class Network extends Injectable
         if ($ipInfoResult->success && isset($ipInfoResult->data['ip'])) {
             $currentIP = $ipInfoResult->data['ip'];
             $lanData = LanInterfaces::find('internet=1');
-            foreach ($lanData as $lan) {
+            // #1518: read all rows before the first write, see CodecSync::applyDefaultCodecSet()
+            foreach (iterator_to_array($lanData, false) as $lan) {
                 $oldExtIp = $lan->extipaddr;
                 if ($oldExtIp !== $currentIP) {
                     $lan->extipaddr = $currentIP;
