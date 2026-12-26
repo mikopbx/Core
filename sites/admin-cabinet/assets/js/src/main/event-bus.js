@@ -16,7 +16,7 @@
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
-/* global globalDebugMode, EventSource */
+/* global globalDebugMode, PbxApiClient */
 
 /**
  * The EventBus object is responsible for managing event subscriptions and notifications.
@@ -66,10 +66,26 @@ const EventBus = {
 
     /**
      * Establishes a connection to the server to start receiving real-time updates on events.
-     * Utilizes the EventSource API to listen for messages on a specified channel.
+     * WebSocket cannot send the Authorization header, and a JWT in the URL would end up
+     * in the web server logs. So the JWT is exchanged for a one-time ticket first.
      */
     startListenPushNotifications() {
-        let subPath = `/pbxcore/api/nchan/sub/${EventBus.channelId}`;
+        $.ajax({
+            url: '/pbxcore/api/nchan/ticket',
+            method: 'POST',
+            dataType: 'json',
+            timeout: 10000,
+        })
+            .done((response) => EventBus.openSocket(response.ticket))
+            .fail(() => EventBus.handleConnectionLoss(1006));
+    },
+
+    /**
+     * Opens the WebSocket connection.
+     * @param {string} ticket - One-time ticket from /pbxcore/api/nchan/ticket.
+     */
+    openSocket(ticket) {
+        const subPath = `/pbxcore/api/nchan/sub/${EventBus.channelId}`;
 
         // Close existing connection if any
         if (EventBus.socket) {
@@ -78,13 +94,7 @@ const EventBus = {
 
         // Create a WebSocket connection
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        let wsUrl = `${protocol}//${window.location.host}${subPath}?msg_id=-1`;
-
-        // Add JWT token to query string if available
-        // WebSocket cannot send Authorization header, so we pass token in URL
-        if (typeof TokenManager !== 'undefined' && TokenManager.accessToken) {
-            wsUrl += `&token=${encodeURIComponent(TokenManager.accessToken)}`;
-        }
+        const wsUrl = `${protocol}//${window.location.host}${subPath}?msg_id=-1&ticket=${encodeURIComponent(ticket)}`;
 
         EventBus.socket = new WebSocket(wsUrl);
     
@@ -109,43 +119,7 @@ const EventBus = {
         };
 
         // Handle connection break
-        EventBus.socket.onclose = (event) => {
-            // Don't attempt reconnection if we're already redirecting to login
-            if (typeof PbxApiClient !== 'undefined' && PbxApiClient.isRedirectingToLogin) {
-                return;
-            }
-
-            EventBus.publish('connection-status', false);
-
-            // Check if this was a 403 Forbidden error
-            if (event.code === 1006 || event.code === 1008) {
-                // Increment error counter
-                EventBus.forbidden403Count++;
-
-                // JWT authentication: Don't reload page on 403 errors
-                // WebSocket authentication errors are non-critical
-                // Just log and retry connection after delay
-                if (EventBus.forbidden403Count >= 3) {
-                    console.warn('EventBus: Multiple WebSocket 403 errors. This is normal for JWT auth if server doesn\'t support token in query string yet.');
-                    // Don't reload page - just schedule reconnection
-                    EventBus.forbidden403Count = 0; // Reset counter
-
-                    // Try reconnection after longer delay (30 seconds)
-                    setTimeout(() => {
-                        EventBus.startListenPushNotifications();
-                    }, 30000);
-                    return;
-                }
-            } else {
-                // Reset counter for other types of errors
-                EventBus.forbidden403Count = 0;
-            }
-
-            // Schedule reconnection in 2 seconds
-            setTimeout(() => {
-                EventBus.startListenPushNotifications();
-            }, 2000);
-        };
+        EventBus.socket.onclose = (event) => EventBus.handleConnectionLoss(event.code);
 
         // Handle connection open
         EventBus.socket.onopen = () => {
@@ -153,6 +127,48 @@ const EventBus = {
             // Reset error counter on successful connection
             EventBus.forbidden403Count = 0;
         };
+    },
+
+    /**
+     * Reports the lost connection and schedules a reconnection.
+     * @param {number} code - WebSocket close code, 1006 if no ticket was issued.
+     */
+    handleConnectionLoss(code) {
+        // Don't attempt reconnection if we're already redirecting to login
+        if (typeof PbxApiClient !== 'undefined' && PbxApiClient.isRedirectingToLogin) {
+            return;
+        }
+
+        EventBus.publish('connection-status', false);
+
+        // Check if this was a 403 Forbidden error
+        if (code === 1006 || code === 1008) {
+            // Increment error counter
+            EventBus.forbidden403Count++;
+
+            // JWT authentication: Don't reload page on 403 errors
+            // WebSocket authentication errors are non-critical
+            // Just log and retry connection after delay
+            if (EventBus.forbidden403Count >= 3) {
+                console.warn('EventBus: Multiple WebSocket connection failures, next attempt in 30 seconds.');
+                // Don't reload page - just schedule reconnection
+                EventBus.forbidden403Count = 0; // Reset counter
+
+                // Try reconnection after longer delay (30 seconds)
+                setTimeout(() => {
+                    EventBus.startListenPushNotifications();
+                }, 30000);
+                return;
+            }
+        } else {
+            // Reset counter for other types of errors
+            EventBus.forbidden403Count = 0;
+        }
+
+        // Schedule reconnection in 2 seconds
+        setTimeout(() => {
+            EventBus.startListenPushNotifications();
+        }, 2000);
     },
 
     /**

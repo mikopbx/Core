@@ -8,7 +8,9 @@
 -- - Independent of firewall settings (PBX_FIREWALL_ENABLED)
 -- - Related: unified-security.lua handles general security for HTTP API
 -- - Both scripts use validate_jwt_via_php() - keep logic synchronized
--- - Token source: query string (?token=xxx) because WebSocket can't send custom headers
+-- - The admin cabinet sends a one-time ticket (?ticket=xxx) issued by nchan-ticket.lua:
+--   WebSocket can't send custom headers, and a JWT in the URL would end up in nginx logs
+-- - ?token=xxx is kept for modules
 --
 -- IPv6 COMPATIBILITY:
 -- - This script does not perform IP-based filtering
@@ -19,6 +21,18 @@
 -- Copyright © 2017-2025 Alexey Portnov and Nikolay Beketov
 
 -- ===== NCHAN ACCESS CONTROL =====
+
+-- One-time ticket: add() is atomic, so only one request can use it
+local ticket = ngx.var.arg_ticket
+if ticket then
+    local tickets = ngx.shared.nchan_tickets
+    if #ticket == 32 and tickets:get(ticket) and tickets:add("used:" .. ticket, true, 60) then
+        tickets:delete(ticket)
+        return
+    end
+    ngx.log(ngx.WARN, "[access-nchan] Unknown, expired or used ticket, denying access")
+    return ngx.exec("/pbxcore/api/nchan/auth")
+end
 
 -- Check if the token parameter is present in the request
 local token = ngx.var.arg_token
