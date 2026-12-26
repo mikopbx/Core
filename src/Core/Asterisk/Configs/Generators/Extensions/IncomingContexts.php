@@ -269,6 +269,7 @@ class IncomingContexts extends AsteriskConfigClass
 
         // Generate dialplan strings.
         $rout_data .= "exten => $ext_prefix$rout_number,1,NoOp(--- Incoming call ---)\n\t";
+        $rout_data .= self::generateNumberGuard();
         $rout_data .= 'same => n,Set(CHANNEL(language)=' . $this->lang . ')' . "\n\t";
         $rout_data .= 'same => n,Set(CHANNEL(hangup_handler_wipe)=hangup_handler,s,1)' . "\n\t";
         $rout_data .= 'same => n,Set(__FROM_DID=${EXTEN})' . "\n\t";
@@ -276,9 +277,11 @@ class IncomingContexts extends AsteriskConfigClass
         $rout_data .= 'same => n,Set(__M_CALLID=${CHANNEL(callid)})' . "\n\t";
 
         // Set peer name.
-        $rout_data .= 'same => n,ExecIf($["${CHANNEL(channeltype)}" != "Local"]?Gosub(set_from_peer,s,1))' . "\n\t";
-        $rout_data .= 'same => n,ExecIf($["${CHANNEL(channeltype)}" == "Local"]?Set(__FROM_PEER=${CALLERID(num)}))' . "\n\t";
-        $rout_data .= 'same => n,Gosub(add-trim-prefix-clid,${EXTEN},1)' . "\n\t";
+        $rout_data .= 'same => n,GotoIf($["${CHANNEL(channeltype)}" == "Local"]?local-peer)' . "\n\t";
+        $rout_data .= 'same => n,Gosub(set_from_peer,s,1)' . "\n\t";
+        $rout_data .= 'same => n,Goto(peer-set)' . "\n\t";
+        $rout_data .= 'same => n(local-peer),Set(__FROM_PEER=${CALLERID(num)})' . "\n\t";
+        $rout_data .= 'same => n(peer-set),Gosub(add-trim-prefix-clid,${EXTEN},1)' . "\n\t";
 
         // Process CallerID/DID (e.g. the real caller number from a provider header) before the
         // work-time gate and the module hooks. An out-of-hours rule in check-out-work-time jumps
@@ -299,6 +302,25 @@ class IncomingContexts extends AsteriskConfigClass
         if (! empty($rout['extension'])) {
             $rout_data = rtrim($rout_data);
         }
+    }
+
+    /**
+     * Cleans the DID and the caller number before anything else in the route uses them.
+     *
+     * Both come from the SIP request. A DID with other characters restarts the route with the clean one;
+     * SIP user parameters (";phone-context=...") are cut off.
+     *
+     * @return string Priorities that follow the first one of a route.
+     */
+    public static function generateNumberGuard(): string
+    {
+        $chars = ExtensionsConf::SAFE_NUMBER_CHARS;
+
+        return 'same => n,Set(cleanDid=${FILTER(' . $chars . ',${CUT(EXTEN,\;,1)})})' . "\n\t"
+            . 'same => n,GotoIf($[${LEN(${EXTEN})} == ${LEN(${cleanDid})}]?did-clean)' . "\n\t"
+            . 'same => n,ExecIf($[${LEN(${cleanDid})} == 0]?Hangup())' . "\n\t"
+            . 'same => n,Goto(${CONTEXT},${cleanDid},1)' . "\n\t"
+            . 'same => n(did-clean),Set(CALLERID(num)=${FILTER(' . $chars . ',${CUT(CALLERID(num),\;,1)})})' . "\n\t";
     }
 
     /**

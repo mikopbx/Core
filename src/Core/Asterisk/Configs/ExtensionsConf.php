@@ -41,6 +41,14 @@ class ExtensionsConf extends AsteriskConfigClass
     public const string DIGIT_NUMBER_EXTENSION = '_X!';
 
     /**
+     * FILTER() characters of a number received from outside (caller number, DID). Asterisk substitutes
+     * a variable before it parses the line, so any other character may become a part of the dialplan:
+     * a quote ends a string in $[...], ")" and ":" start another application in ExecIf(), a comma
+     * changes the priority in Goto(). "@" is kept: a provider may send its login as the DID.
+     */
+    public const string SAFE_NUMBER_CHARS = '0-9A-Za-z*#+_.@-';
+
+    /**
      * Context of extension endpoints, where calls from the phones start.
      */
     public const string ALL_PEERS_CONTEXT = 'all_peers';
@@ -255,7 +263,7 @@ class ExtensionsConf extends AsteriskConfigClass
             'exten => '.self::ALL_EXTENSION.',1,Set(pt1c_cid=${FILTER(\*\#\+1234567890,${pt1c_cid})})' . PHP_EOL . "\t" .
             'same => n,Set(MASTER_CHANNEL(ORIGINATE_DST_EXTEN)=${IF($["${pt1c_dst}x" == "x"]?${pt1c_cid}:${pt1c_dst})})' . PHP_EOL . "\t" .
             'same => n,Set(number=${FILTER(\*\#\+1234567890,${EXTEN})})' . PHP_EOL . "\t" .
-            'same => n,ExecIf($["${EXTEN}" != "${number}"]?Goto(${CONTEXT},${number},$[${PRIORITY} + 1]))' . PHP_EOL . "\t" .
+            'same => n,ExecIf($[${LEN(${EXTEN})} != ${LEN(${number})}]?Goto(${CONTEXT},${number},$[${PRIORITY} + 1]))' . PHP_EOL . "\t" .
             'same => n,Set(__IS_ORGNT=${EMPTY})' . PHP_EOL . "\t" .
 
             'same => n,Gosub(interception_start,${EXTEN},1)' . PHP_EOL . "\t" .

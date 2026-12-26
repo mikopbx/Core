@@ -21,6 +21,7 @@ namespace MikoPBX\Core\Asterisk\Configs\Generators\Extensions;
 
 use MikoPBX\Common\Library\ProviderDialplanFieldValidator;
 use MikoPBX\Common\Models\Sip;
+use MikoPBX\Core\Asterisk\Configs\ExtensionsConf;
 use MikoPBX\Core\System\SystemMessages;
 use Phalcon\Di\Di;
 
@@ -231,6 +232,9 @@ class CallerIdDidProcessor
                 . "Set(fromCid=\${tmpCidHeader}))\n";
         }
 
+        // Keep only CallerID characters before the value reaches CALLERID(num)
+        $dialplan .= "\tsame => n,Set(fromCid=\${FILTER(" . ExtensionsConf::SAFE_NUMBER_CHARS . ",\${fromCid})})\n";
+
         // Set numeric CallerID if extracted, preserving the display name from the provider
         $dialplan .= "\tsame => n,ExecIf(\$[\${LEN(\${fromCid})} > 0]?Set(CALLERID(num)=\${fromCid}))\n";
 
@@ -292,11 +296,7 @@ class CallerIdDidProcessor
             $dialplan .= "\tsame => n,NoOp(Extracted DID from To: \${toNum})\n";
         }
 
-        // If extracted DID differs from current EXTEN, redirect call. The FILTER() guard
-        // ensures the (attacker-influenced) value contains only inbound-extension characters
-        // before it is interpolated into Goto, so a stray comma/newline cannot split the
-        // Goto arguments and reroute the call.
-        $dialplan .= "\tsame => n,ExecIf(\$[\"x\${toNum}\" != \"x\" && \"\${toNum}\" != \"\${EXTEN}\" && \"\${FILTER(0-9a-zA-Z*#+,\${toNum})}\" == \"\${toNum}\"]?Goto({$this->providerId}-incoming,\${toNum},1))\n";
+        $dialplan .= $this->generateDidRedirect('toNum');
 
         return $dialplan;
     }
@@ -334,11 +334,7 @@ class CallerIdDidProcessor
             $dialplan .= "\tsame => n,NoOp(Extracted DID from Diversion: \${divNum})\n";
         }
 
-        // If extracted DID differs from current EXTEN, redirect call. The FILTER() guard
-        // ensures the (attacker-influenced) value contains only inbound-extension characters
-        // before it is interpolated into Goto, so a stray comma/newline cannot split the
-        // Goto arguments and reroute the call.
-        $dialplan .= "\tsame => n,ExecIf(\$[\"x\${divNum}\" != \"x\" && \"\${divNum}\" != \"\${EXTEN}\" && \"\${FILTER(0-9a-zA-Z*#+,\${divNum})}\" == \"\${divNum}\"]?Goto({$this->providerId}-incoming,\${divNum},1))\n";
+        $dialplan .= $this->generateDidRedirect('divNum');
 
         return $dialplan;
     }
@@ -415,13 +411,26 @@ class CallerIdDidProcessor
             $dialplan .= "\tsame => n,NoOp(Extracted custom DID: \${didNum})\n";
         }
 
-        // If extracted DID differs from current EXTEN, redirect call. The FILTER() guard
-        // ensures the (attacker-influenced) value contains only inbound-extension characters
-        // before it is interpolated into Goto, so a stray comma/newline cannot split the
-        // Goto arguments and reroute the call.
-        $dialplan .= "\tsame => n,ExecIf(\$[\"x\${didNum}\" != \"x\" && \"\${didNum}\" != \"\${EXTEN}\" && \"\${FILTER(0-9a-zA-Z*#+,\${didNum})}\" == \"\${didNum}\"]?Goto({$this->providerId}-incoming,\${didNum},1))\n";
+        $dialplan .= $this->generateDidRedirect('didNum');
 
         return $dialplan;
+    }
+
+    /**
+     * Generate the redirect to the extracted DID if it differs from the current EXTEN
+     *
+     * The value comes from a SIP header. It enters the expression only through LEN(), and only its
+     * filtered copy is used in Goto: Asterisk substitutes variables before it parses the line, so a
+     * check of the raw value inside the same ExecIf cannot protect that ExecIf.
+     *
+     * @param string $variable Name of the channel variable holding the extracted DID
+     * @return string Dialplan fragment
+     */
+    private function generateDidRedirect(string $variable): string
+    {
+        return "\tsame => n,Set(newDid=\${FILTER(0-9a-zA-Z*#+,\${{$variable}})})\n"
+            . "\tsame => n,ExecIf(\$[\${LEN(\${newDid})} > 0 && \${LEN(\${newDid})} == \${LEN(\${{$variable}})}"
+            . " && \"\${newDid}\" != \"\${EXTEN}\"]?Goto({$this->providerId}-incoming,\${newDid},1))\n";
     }
 
     /**

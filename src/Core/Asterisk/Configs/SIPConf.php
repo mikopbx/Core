@@ -574,6 +574,9 @@ class SIPConf extends AsteriskConfigClass
      * miss. Goto rewrites the channel context to the canonical id, so those
      * subroutines stay reachable and CallerID/DID processing is preserved.
      *
+     * The number is filtered: a comma in it would choose the priority of the Goto and skip the
+     * number guard of the canonical route.
+     *
      * `_.!` forwards ANY dialed extension — not just digit-leading DIDs: an
      * incoming route number stored with a leading `+`, `*` or `#` (or any value
      * the IncomingContexts prefix regex leaves as a literal) lives verbatim in
@@ -624,7 +627,8 @@ class SIPConf extends AsteriskConfigClass
             }
             $emittedContextNames[$rawContextId] = true;
             $conf .= "\n[$rawContextId]\n"
-                . "exten => _.!,1,Goto($canonicalContextId,\${EXTEN},1)\n"
+                . 'exten => _.!,1,Goto(' . $canonicalContextId
+                . ',${FILTER(' . ExtensionsConf::SAFE_NUMBER_CHARS . ',${CUT(EXTEN,\;,1)})},1)' . "\n"
                 . "exten => _[hit],1,Hangup()\n";
         }
 

@@ -135,6 +135,9 @@ class ExtensionsConfTest extends AbstractUnitTest
             '[' . ExtensionsConf::PHONE_REDIRECT_CONTEXT . "]\n"
             . 'exten => ' . ExtensionsConf::ALL_EXTENSION
             . ',1,NoOp(--- Forwarded by the phone to ${EXTEN} ---)' . "\n\t"
+            . 'same => n,Set(cleanNumber=${FILTER(\*\#\+1234567890,${EXTEN})})' . "\n\t"
+            . 'same => n,ExecIf($[${LEN(${EXTEN})} != ${LEN(${cleanNumber})}]'
+            . '?Goto(${CONTEXT},${cleanNumber},$[${PRIORITY} + 1]))' . "\n\t"
             . 'same => n,GotoIf($["${ISTRANSFER}x" != "x"]?transfer)' . "\n\t"
             . 'same => n,Set(__pt1c_UNIQUEID=${UNDEFINED})' . "\n\t"
             . 'same => n,Goto(' . $allPeers . ',${EXTEN},1)' . "\n\t"
@@ -157,6 +160,28 @@ class ExtensionsConfTest extends AbstractUnitTest
             'same => n,GosubIf($["${REDIRECT_SKIP_TRANSFER_DIAL}" != "1"]?${ISTRANSFER}dial,${EXTEN},1)',
             $method->invoke($contexts)
         );
+    }
+
+    /**
+     * A dialed number inside $[...] is executed as dialplan, so [all_peers] may only measure it until it is
+     * replaced by the filtered one. The caller number is never a part of an expression.
+     */
+    public function testAllPeersOnlyMeasuresTheRawNumbers(): void
+    {
+        $contexts = new InternalContexts();
+        $contexts->getSettings();
+        $method = new ReflectionMethod(InternalContexts::class, 'generateAllPeers');
+        $method->setAccessible(true);
+        $conf = $method->invoke($contexts);
+
+        $this->assertStringContainsString(
+            'ExecIf($[${LEN(${EXTEN})} != ${LEN(${cleanNumber})}]?Goto(${CONTEXT},${cleanNumber},$[${PRIORITY} + 1]))',
+            $conf
+        );
+        foreach (preg_grep('/If\(/', explode("\n", $conf)) as $line) {
+            $line = str_replace('${LEN(${CALLERID(num)})}', '', $line);
+            $this->assertStringNotContainsString('${CALLERID(num)}', $line);
+        }
     }
 
     /**

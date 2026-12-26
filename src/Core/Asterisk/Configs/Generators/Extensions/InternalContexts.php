@@ -265,6 +265,9 @@ class InternalContexts extends AsteriskConfigClass
         $conf = '[' . ExtensionsConf::PHONE_REDIRECT_CONTEXT . "]\n";
         $conf .= 'exten => ' . ExtensionsConf::ALL_EXTENSION
             . ',1,NoOp(--- Forwarded by the phone to ${EXTEN} ---)' . "\n\t";
+        // The number comes from the phone: a comma in it would skip the check of [all_peers].
+        $conf .= 'same => n,Set(cleanNumber=${FILTER(\*\#\+1234567890,${EXTEN})})' . "\n\t";
+        $conf .= 'same => n,ExecIf($[${LEN(${EXTEN})} != ${LEN(${cleanNumber})}]?Goto(${CONTEXT},${cleanNumber},$[${PRIORITY} + 1]))' . "\n\t";
         $conf .= 'same => n,GotoIf($["${ISTRANSFER}x" != "x"]?transfer)' . "\n\t";
         $conf .= 'same => n,Set(__pt1c_UNIQUEID=${UNDEFINED})' . "\n\t";
         $conf .= 'same => n,Goto(' . $allPeers . ',${EXTEN},1)' . "\n\t";
@@ -308,7 +311,7 @@ class InternalContexts extends AsteriskConfigClass
 
         // Filter special characters. Only allow digits.
         $conf .= 'same => n,Set(cleanNumber=${FILTER(\*\#\+1234567890,${EXTEN})})' . "\n\t";
-        $conf .= 'same => n,ExecIf($["${EXTEN}" != "${cleanNumber}"]?Goto(${CONTEXT},${cleanNumber},$[${PRIORITY} + 1]))' . "\n\t";
+        $conf .= 'same => n,ExecIf($[${LEN(${EXTEN})} != ${LEN(${cleanNumber})}]?Goto(${CONTEXT},${cleanNumber},$[${PRIORITY} + 1]))' . "\n\t";
 
         // Include additional modules and set up various channel and call parameters.
         $conf .= $this->generateAdditionalModulesAllPeersContext();
@@ -319,12 +322,13 @@ class InternalContexts extends AsteriskConfigClass
         $conf .= 'same => n,ExecIf($["${CHANNEL(channeltype)}" == "Local"]?Gosub(set_orign_chan,s,1))' . "\n\t";
 
         // Set caller ID if not already set.
-        $conf .= 'same => n,ExecIf($["${CALLERID(num)}x" == "x"]?Set(CALLERID(num)=${FROM_PEER}))' . "\n\t";
-        $conf .= 'same => n,ExecIf($["${CALLERID(num)}x" == "x"]?Set(CALLERID(name)=${FROM_PEER}))' . "\n\t";
+        $conf .= 'same => n,ExecIf($[${LEN(${CALLERID(num)})} == 0]?Set(CALLERID(num)=${FROM_PEER}))' . "\n\t";
+        $conf .= 'same => n,ExecIf($[${LEN(${CALLERID(num)})} == 0]?Set(CALLERID(name)=${FROM_PEER}))' . "\n\t";
 
         // Set FROM_PEER variable if channel type is Local and FROM_PEER is not set.
-        $conf .= 'same => n,ExecIf($["${CHANNEL(channeltype)}" == "Local" && "${FROM_PEER}x" == "x"]?Set(__FROM_PEER=${CALLERID(num)}))' . "\n\t";
-        $conf .= 'same => n,Set(CHANNEL(hangup_handler_wipe)=hangup_handler,s,1)' . "\n\t";
+        $conf .= 'same => n,GotoIf($["${CHANNEL(channeltype)}" != "Local" || ${LEN(${FROM_PEER})} > 0]?peer-set)' . "\n\t";
+        $conf .= 'same => n,Set(__FROM_PEER=${FILTER(' . ExtensionsConf::SAFE_NUMBER_CHARS . ',${CALLERID(num)})})' . "\n\t";
+        $conf .= 'same => n(peer-set),Set(CHANNEL(hangup_handler_wipe)=hangup_handler,s,1)' . "\n\t";
 
         // Set hangup handler and go to ISTRANSFER dial extension (see generatePhoneRedirect() for the skip).
         $conf .= 'same => n,GosubIf($["${REDIRECT_SKIP_TRANSFER_DIAL}" != "1"]?${ISTRANSFER}dial,${EXTEN},1)' . "\n\t";

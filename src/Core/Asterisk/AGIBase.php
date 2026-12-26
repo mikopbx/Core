@@ -74,13 +74,23 @@ class AGIBase {
     protected function readRequestData():void{
         if($this->in !== false){
             $str = PHP_EOL;
+            $trusted = [];
             // read the request
             $resIn = fgets($this->in);
             if($resIn !== false){
                 $str = $resIn;
             }
             while ($str !== PHP_EOL) {
-                $this->request[substr($str, 0, strpos($str, ':'))] = trim(substr($str, strpos($str, ':') + 1));
+                $key = substr($str, 0, strpos($str, ':'));
+                // A line break in the caller or dialed number starts a line of its own. Asterisk sends
+                // agi_uniqueid and agi_channel before them and agi_extension after them, so a value read
+                // before the caller number is kept and a later one is overwritten by the real line.
+                if ($key === 'agi_callerid' && $trusted === []) {
+                    $trusted = $this->request;
+                }
+                if (!isset($trusted[$key])) {
+                    $this->request[$key] = trim(substr($str, strpos($str, ':') + 1));
+                }
                 $resIn = fgets($this->in);
                 if($resIn === false){
                     break;

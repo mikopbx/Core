@@ -822,7 +822,7 @@ class SIPConfTest extends AbstractUnitTest
 
         $this->assertStringContainsString('[vatsmegapbxru5060-incoming]', $out);
         $this->assertStringContainsString(
-            'exten => _.!,1,Goto(1932012301785060-incoming,${EXTEN},1)',
+            'exten => _.!,1,Goto(1932012301785060-incoming,${FILTER(0-9A-Za-z*#+_.@-,${CUT(EXTEN,\;,1)})},1)',
             $out
         );
         // House-idiom guard: h/i/t hung up, s deliberately falls through to _.!.

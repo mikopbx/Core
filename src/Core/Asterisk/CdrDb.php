@@ -113,6 +113,8 @@ class CdrDb
     {
         $monitor_dir = Directories::getDir(Directories::AST_MONITOR_DIR);
         $sub_dir     = date("Y/m/d/H/");
+        // The name becomes an argument of MixMonitor, where a comma starts the next one
+        $file_name   = preg_replace('/[^A-Za-z0-9._+-]/', '_', $file_name);
 
         return "$monitor_dir/$sub_dir$file_name";
     }

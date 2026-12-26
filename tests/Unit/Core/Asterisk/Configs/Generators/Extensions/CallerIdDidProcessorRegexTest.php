@@ -285,7 +285,7 @@ class CallerIdDidProcessorRegexTest extends TestCase
             'Provider id is known at generation time; the runtime CUT(CONTEXT,...) is fragile and must be removed.'
         );
         $this->assertStringContainsString(
-            'Goto(SIP-TRUNK-TEST-incoming,${didNum},1)',
+            'Goto(SIP-TRUNK-TEST-incoming,${newDid},1)',
             $dialplan,
             'Redirect must go to the full {providerId}-incoming context.'
         );
@@ -301,10 +301,15 @@ class CallerIdDidProcessorRegexTest extends TestCase
         $dialplan = $this->generateForRegex('[0-9]{10,11}');
 
         $this->assertStringContainsString(
-            '${FILTER(0-9a-zA-Z*#+,${didNum})}" == "${didNum}"',
+            'Set(newDid=${FILTER(0-9a-zA-Z*#+,${didNum})})',
             $dialplan,
-            'Goto must only fire when didNum contains only inbound-extension characters.'
+            'Goto must only get inbound-extension characters.'
         );
+        // Any other use of the raw value inside $[...] or ExecIf() would run its content
+        foreach (preg_grep('/ExecIf|GotoIf|\$\[/', explode("\n", $dialplan)) as $line) {
+            $line = str_replace(['${LEN(${didNum})}', 'Set(didNum='], '', $line);
+            $this->assertStringNotContainsString('didNum}', $line);
+        }
     }
 
     /**
