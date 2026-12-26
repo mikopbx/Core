@@ -415,7 +415,8 @@ class WorkerS3CacheCleaner extends WorkerBase
         $s3Client = new S3Client();
         $deletedCount = 0;
 
-        foreach ($records as $record) {
+        // #1518: read all rows before the first write, see CodecSync::applyDefaultCodecSet()
+        foreach (iterator_to_array($records, false) as $record) {
             pcntl_signal_dispatch();
             if ($this->needRestart) {
                 break;
