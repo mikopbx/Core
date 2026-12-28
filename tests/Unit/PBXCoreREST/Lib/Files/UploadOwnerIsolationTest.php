@@ -7,6 +7,7 @@ namespace MikoPBX\Tests\Unit\PBXCoreREST\Lib\Files;
 use MikoPBX\Core\System\Directories;
 use MikoPBX\PBXCoreREST\Lib\Files\DownloadNewFirmwareAction;
 use MikoPBX\PBXCoreREST\Lib\Files\UploadFileAction;
+use MikoPBX\PBXCoreREST\Lib\FilesManagementProcessor;
 use MikoPBX\PBXCoreREST\Lib\SoundFilesManagementProcessor;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
@@ -41,6 +42,36 @@ final class UploadOwnerIsolationTest extends TestCase
         parent::tearDown();
     }
 
+    private function isWorkerInputPath(string $path): bool
+    {
+        return (new ReflectionMethod(FilesManagementProcessor::class, 'isWorkerInputPath'))->invoke(null, $path);
+    }
+
+    public function testUploadAndInstallDirectoriesAreNotWritable(): void
+    {
+        symlink($this->uploadDir, $this->tmpDir . '/link');
+        $paths = [
+            "$this->uploadDir/victim/module.zip",
+            "$this->uploadDir/victim/merge_settings",
+            "$this->uploadDir/new/dir/file.txt",
+            "$this->tmpDir//www_cache/./upload_cache//victim/module.zip",
+            "$this->tmpDir/link/victim/module.zip",
+            "$this->tmpDir/link/new/file.txt",
+            "$this->tmpDir/module-operations/uid/module.zip",
+            "$this->tmpDir//module-operations//uid/module.zip",
+        ];
+        foreach ($paths as $path) {
+            $this->assertTrue($this->isWorkerInputPath($path), $path);
+        }
+    }
+
+    public function testOtherDirectoriesStayWritable(): void
+    {
+        $this->assertFalse($this->isWorkerInputPath("$this->tmpDir/file.txt"));
+        $this->assertFalse($this->isWorkerInputPath("$this->tmpDir/new/dir/file.txt"));
+        $this->assertFalse($this->isWorkerInputPath("$this->tmpDir/www_cache/upload_cache_other/file.txt"));
+    }
+
     public function testFirmwareDownloadCannotTargetAnotherUpload(): void
     {
         $method = new ReflectionMethod(DownloadNewFirmwareAction::class, 'downloadDir');
@@ -53,6 +84,52 @@ final class UploadOwnerIsolationTest extends TestCase
             $method->invoke(null, $this->uploadDir, '2026.12.21', $first),
             $method->invoke(null, $this->uploadDir, '2026.12.21', $second)
         );
+    }
+
+    /**
+     * @return array{action: string, data: array<string, mixed>, sessionContext: array<string, string>}
+     */
+    private function putRequest(string $path, mixed $content): array
+    {
+        return [
+            'action' => 'update',
+            'data' => ['id' => $path, 'content' => $content],
+            'sessionContext' => ['token_id' => '1'],
+        ];
+    }
+
+    public function testPutRejectsStorageAndWorkerDirectories(): void
+    {
+        $paths = [
+            "$this->uploadDir/victim/module.zip",
+            '/storage/usbdisk1/mikopbx/astspool/outgoing/unit-test.call',
+            '/storage/usbdisk1/mikopbx/tmp/log-settings-sys.json',
+        ];
+        foreach ($paths as $path) {
+            $result = FilesManagementProcessor::callBack($this->putRequest($path, 'replaced'));
+            $this->assertFalse($result->success, $path);
+        }
+        $this->assertSame('original', file_get_contents("$this->uploadDir/victim/module.zip"));
+        $this->assertFileDoesNotExist($paths[1]);
+    }
+
+    public function testPutWritesTextIntoTmpButDoesNotFollowSymlinks(): void
+    {
+        $dir = '/tmp/' . basename($this->tmpDir) . '_put';
+        mkdir($dir);
+        try {
+            $this->assertTrue(FilesManagementProcessor::callBack($this->putRequest("$dir/a.txt", 'text'))->success);
+            $this->assertSame('text', file_get_contents("$dir/a.txt"));
+
+            $this->assertFalse(FilesManagementProcessor::callBack($this->putRequest("$dir/b.txt", ['x']))->success);
+            $this->assertFileDoesNotExist("$dir/b.txt");
+
+            symlink("$dir/target.txt", "$dir/link.txt");
+            $this->assertFalse(FilesManagementProcessor::callBack($this->putRequest("$dir/link.txt", 'x'))->success);
+            $this->assertFileDoesNotExist("$dir/target.txt");
+        } finally {
+            exec('rm -rf ' . escapeshellarg($dir));
+        }
     }
 
     public function testFirmwareDownloadIsSeparatedFromUploadsOfTheSameOwner(): void

@@ -19,6 +19,7 @@
 
 namespace MikoPBX\PBXCoreREST\Lib;
 
+use MikoPBX\Core\System\Directories;
 use MikoPBX\PBXCoreREST\Lib\Files\DownloadNewFirmwareAction;
 use MikoPBX\PBXCoreREST\Lib\Files\FilesConstants;
 use MikoPBX\PBXCoreREST\Lib\Files\FirmwareDownloadStatusAction;
@@ -205,20 +206,53 @@ class FilesManagementProcessor extends Injectable
     }
 
     /**
+     * Directories where file writes are permitted via the PUT /files/{path} API.
+     * Intentionally excludes /etc/ (read-only for CustomFiles; write via CustomFiles model workflow)
+     * and the storage: the Asterisk call spool, worker settings, uploads and module packages there
+     * are processed as root (GHSA-6g8v-hrp7-qh52).
+     */
+    private const array ALLOWED_WRITE_DIRECTORIES = [
+        '/tmp/',
+    ];
+
+    /**
+     * Whether the path belongs to a directory with uploads or module packages waiting for processing.
+     * Only the upload and installation actions may write there.
+     *
+     * @param string $filename Absolute path, it and its parent directories may not exist yet
+     * @return bool
+     */
+    private static function isWorkerInputPath(string $filename): bool
+    {
+        // Resolve the existing part of the path, so symlinks and "//" cannot hide the real directory
+        $existing = $filename;
+        $missing = '';
+        while (!file_exists($existing) && dirname($existing) !== $existing) {
+            $missing = '/' . basename($existing) . $missing;
+            $existing = dirname($existing);
+        }
+        $target = rtrim((string)realpath($existing), '/') . $missing;
+        $uploadDir = Directories::getDir(Directories::WWW_UPLOAD_DIR);
+        $tempDir = Directories::getDir(Directories::CORE_TEMP_DIR);
+        $protectedDirs = [
+            realpath($uploadDir) ?: $uploadDir,
+            (realpath($tempDir) ?: $tempDir) . '/module-operations',
+        ];
+        foreach ($protectedDirs as $dir) {
+            if (str_starts_with($target . '/', $dir . '/')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Handle simple file content upload (PUT method)
      *
      * @param array<string, mixed> $data Request data with filename/id and content
      * @return PBXApiResult
      */
-    /**
-     * Directories where file writes are permitted via the PUT /files/{path} API.
-     * Intentionally excludes /etc/ (read-only for CustomFiles; write via CustomFiles model workflow).
-     */
-    private const array ALLOWED_WRITE_DIRECTORIES = [
-        '/storage/usbdisk1/mikopbx/',
-        '/tmp/',
-    ];
-
     private static function uploadFileContent(array $data): PBXApiResult
     {
         $res = new PBXApiResult();
@@ -246,7 +280,7 @@ class FilesManagementProcessor extends Injectable
             return $res;
         }
 
-        if (empty($content)) {
+        if (empty($content) || !is_scalar($content)) {
             $res->messages['error'][] = TranslationProvider::translate('rest_err_file_content_required');
             return $res;
         }
@@ -268,6 +302,12 @@ class FilesManagementProcessor extends Injectable
                 return $res;
             }
 
+            // SECURITY (GHSA-6g8v-hrp7-qh52): workers running as root trust the files waiting here
+            if (self::isWorkerInputPath($filename)) {
+                $res->messages['error'][] = TranslationProvider::translate('rest_err_file_write_not_permitted');
+                return $res;
+            }
+
             // Now safe to create directory (already validated against whitelist)
             if (!is_dir($targetDir) && !mkdir($targetDir, 0755, true)) {
                 $res->messages['error'][] = TranslationProvider::translate('rest_err_file_mkdir_failed') . ": $targetDir";
@@ -281,6 +321,12 @@ class FilesManagementProcessor extends Injectable
                 return $res;
             }
             $filename = $realParent . '/' . basename($filename);
+
+            // The write would follow a symlink, even a dangling one
+            if (is_link($filename) || self::isWorkerInputPath($filename)) {
+                $res->messages['error'][] = TranslationProvider::translate('rest_err_file_write_not_permitted');
+                return $res;
+            }
 
             // Re-validate resolved path (prevents symlink escapes)
             $allowed = false;

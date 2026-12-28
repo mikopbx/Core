@@ -75,7 +75,7 @@ class WorkerMakeLogFilesArchive extends WorkerBase
 
         // Remove the result file if it already exists
         if (file_exists($resultFile)) {
-            Processes::mwExec("$rm -rf $resultFile");
+            Processes::mwExec("$rm -rf " . escapeshellarg($resultFile));
         }
         $logDir         = Directories::getDir(Directories::CORE_LOGS_DIR);
         $systemInfoFile = "$logDir/system-information.log";
@@ -108,7 +108,7 @@ class WorkerMakeLogFilesArchive extends WorkerBase
             // Delete TCP dump
             Processes::mwExec("$rm -rf $logDir/tcpDump");
         }
-        Processes::mwExec("$rm -rf $systemInfoFile $settings_file");
+        Processes::mwExec("$rm -rf " . escapeshellarg($systemInfoFile) . ' ' . escapeshellarg($settings_file));
     }
 
     public function progress($rate): void

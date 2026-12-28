@@ -18,6 +18,7 @@ which is complex to test via REST API. It's tested indirectly through status che
 # Firmware download/update workflow stops the Docker test container
 
 import pytest
+import shlex
 import time
 import tempfile
 import os
@@ -255,20 +256,36 @@ class TestFilesAPI:
         cache, so each run overwrites the same dirs instead of leaving new ones behind.
         """
         firmware_dir = f'{self.FIRMWARE_UPLOAD_DIR}/{version}'
-        for name, content in files.items():
-            response = api_client.put(f'files/{firmware_dir}/{name}', {
-                'filename': f'{firmware_dir}/{name}',
-                'content': content
-            })
-            if not response.get('result'):
-                pytest.skip(f"Cannot write into the upload dir (storage not mounted?): {response}")
+        commands = [f'test -d {self.FIRMWARE_UPLOAD_DIR}', f'mkdir -p {firmware_dir}']
+        commands += [f"printf '%s' {shlex.quote(content)} > {firmware_dir}/{name}" for name, content in files.items()]
+        response = api_client.post('system:executeBashCommand', {'command': ' && '.join(commands)})
+        if not response.get('result') or response['data'].get('exitCode') != 0:
+            pytest.skip(f"Cannot write into the upload dir (storage not mounted?): {response}")
         return firmware_dir
+
+    @pytest.mark.parametrize('path', [
+        f'{FIRMWARE_UPLOAD_DIR}/test-put-rejected/module.zip',
+        '/storage/usbdisk1/mikopbx/tmp/module-operations/test-put-rejected/module.zip',
+        '/storage/usbdisk1/mikopbx/astspool/test-put-rejected/test.txt',
+    ])
+    def test_04b_put_rejects_worker_input_dirs(self, api_client, path):
+        """PUT /files/{path} must not write into the storage, root workers trust files there."""
+        response = api_client.session.put(
+            f'{api_client.base_url}/files/{path}',
+            json={'filename': path, 'content': 'replaced'},
+            headers=api_client._get_headers(),
+            timeout=30
+        )
+
+        assert response.status_code == 422, \
+            f"Expected HTTP 422 for {path}, got {response.status_code}: {response.text}"
+        assert response.json().get('result') is False
 
     def test_05_firmware_status_complete_from_prepared_progress_file(self, api_client):
         """Test GET /files:firmwareStatus using prepared files instead of real downloader.
 
         WHY: The endpoint contract is filesystem-driven. We create the expected `progress` and
-        image files via PUT /files/{path} without spawning WorkerDownloader.
+        image files with a shell command without spawning WorkerDownloader.
         """
         firmware_dir = self._prepare_firmware_dir(api_client, 'test-fw-status-complete', {
             'update.img': 'fake firmware image payload',
