@@ -79,7 +79,11 @@ class ConvertAudioFileAction extends Injectable
         // Treat the API path as untrusted even when upload validation already
         // ran. The file must still be a real, supported audio file located in
         // upload-cache immediately before it can be moved or passed to FFmpeg.
-        $validationResult = self::validateUploadedSource($tempFilename, $category);
+        $validationResult = self::validateUploadedSource(
+            $tempFilename,
+            $category,
+            $data['uploadOwner'] ?? UploadFileAction::uploadOwner([])
+        );
         if (!$validationResult['valid']) {
             $res->messages['error'][] = $validationResult['error'];
             return $res;
@@ -128,19 +132,29 @@ class ConvertAudioFileAction extends Injectable
     /**
      * Confine and validate an uploaded source before moving or probing it.
      * Invalid files are removed only after proving they are inside upload-cache.
-     * Paths outside the cache (including escaping symlinks) are never modified.
+     * Paths outside the cache (including escaping symlinks) and uploads of other users are never modified.
+     *
+     * @param string $filename Path received from the client
+     * @param string $category Sound file category
+     * @param string $owner Result of UploadFileAction::uploadOwner()
      *
      * @return array{valid: bool, path?: string, error: string}
      */
-    private static function validateUploadedSource(string $filename, string $category): array
+    private static function validateUploadedSource(string $filename, string $category, string $owner): array
     {
         $sourcePath = realpath($filename);
         if ($sourcePath === false || !is_file($sourcePath)) {
             return ['valid' => false, 'error' => 'Uploaded audio file was not found'];
         }
 
-        if (Util::resolvePathInside(Directories::getDir(Directories::WWW_UPLOAD_DIR), $sourcePath) === null) {
+        $uploadDir = Directories::getDir(Directories::WWW_UPLOAD_DIR);
+        if (Util::resolvePathInside($uploadDir, $sourcePath) === null) {
             return ['valid' => false, 'error' => 'Uploaded audio file is outside upload-cache'];
+        }
+
+        $ownUploads = realpath($uploadDir) . DIRECTORY_SEPARATOR . UploadFileAction::ownerPrefix($owner);
+        if (!str_starts_with($sourcePath, $ownUploads)) {
+            return ['valid' => false, 'error' => 'Uploaded audio file was not found'];
         }
 
         if (!in_array($category, [SoundFiles::CATEGORY_CUSTOM, SoundFiles::CATEGORY_MOH], true)) {

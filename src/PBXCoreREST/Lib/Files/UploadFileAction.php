@@ -51,6 +51,11 @@ class UploadFileAction extends Injectable
      */
     private const int UPLOAD_ATTEMPTS_INTERVAL = 300;
 
+    /**
+     * Longest directory name the storage file system accepts (NAME_MAX)
+     */
+    private const int MAX_UPLOAD_ID_LENGTH = 255;
+
     // MIME types allowed for different categories.
     // null = the category is known but the declared MIME is not checked. The
     // declared type is whatever the client OS maps the extension to, and these
@@ -195,7 +200,7 @@ class UploadFileAction extends Injectable
         }
         $parameters['resumableIdentifier'] = self::scopedUploadId(
             $safeIdentifier,
-            (string)($parameters['uploadOwner'] ?? '')
+            $parameters['uploadOwner'] ?? self::uploadOwner([])
         );
 
         // Also coerce the chunk number to an integer — it participates in
@@ -299,7 +304,7 @@ class UploadFileAction extends Injectable
     /**
      * Identifies the user or the API key that uploads a file.
      *
-     * @param array<string, mixed> $sessionContext Session context of the REST request, empty for a local request
+     * @param array<string, mixed> $sessionContext Session context of the REST request, empty without a token
      *
      * @return string
      */
@@ -308,13 +313,27 @@ class UploadFileAction extends Injectable
         return (string)json_encode([
             $sessionContext['role'] ?? null,
             $sessionContext['user_name'] ?? null,
-            $sessionContext['token_id'] ?? null,
+            isset($sessionContext['token_id']) ? (string)$sessionContext['token_id'] : null,
         ]);
+    }
+
+    /**
+     * Prefix of every directory that belongs to the owner inside the upload dir.
+     *
+     * @param string $owner Result of uploadOwner()
+     *
+     * @return string
+     */
+    public static function ownerPrefix(string $owner): string
+    {
+        return substr(hash('sha256', $owner), 0, 16) . '-';
     }
 
     /**
      * Puts the uploads of every owner into a separate namespace. The browser builds the identifier from the
      * size and the name of the file, so another user could guess it and overwrite a file waiting for its use.
+     *
+     * An upload_id already issued to the same owner is returned unchanged, so a client may continue with it.
      *
      * @param string $identifier Identifier sent by the client
      * @param string $owner Result of uploadOwner()
@@ -323,7 +342,15 @@ class UploadFileAction extends Injectable
      */
     public static function scopedUploadId(string $identifier, string $owner): string
     {
-        return substr(hash('sha256', $owner), 0, 16) . '-' . $identifier;
+        $prefix = self::ownerPrefix($owner);
+        if (str_starts_with($identifier, $prefix)) {
+            $identifier = substr($identifier, strlen($prefix));
+        }
+        if (strlen($prefix . $identifier) > self::MAX_UPLOAD_ID_LENGTH) {
+            $identifier = hash('sha256', $identifier);
+        }
+
+        return $prefix . $identifier;
     }
 
     /**

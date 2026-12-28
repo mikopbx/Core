@@ -103,7 +103,7 @@ class FirmwareDownloadStatusAction extends Injectable
     }
 
     /**
-     * Accepts only "<uploadDir>/<version>/update.img" as produced by DownloadNewFirmwareAction.
+     * Accepts only "<uploadDir>/<download directory>/update.img" as produced by DownloadNewFirmwareAction.
      *
      * The directory goes into a process lookup and its files are returned to the client, so
      * anything else is rejected before touching the filesystem. The result is built from the

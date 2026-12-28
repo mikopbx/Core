@@ -95,9 +95,7 @@ class WorkerMergeUploadedFile extends WorkerBase
             ]);
 
             // Delete uploaded file after 10 minutes
-            $cleanupCmd = '/sbin/shell_functions.sh killprocesses '
-                . $settings['tempDir'] . ' -TERM 0;rm -rf ' . $settings['tempDir'];
-            Processes::mwExecBg($cleanupCmd, '/dev/null', 600);
+            $this->scheduleCleanup($settings['tempDir']);
             return;
         }
 
@@ -123,9 +121,7 @@ class WorkerMergeUploadedFile extends WorkerBase
             ]);
 
             // Delete temp dir after 10 minutes
-            $cleanupCmd = '/sbin/shell_functions.sh killprocesses '
-                . $settings['tempDir'] . ' -TERM 0;rm -rf ' . $settings['tempDir'];
-            Processes::mwExecBg($cleanupCmd, '/dev/null', 600);
+            $this->scheduleCleanup($settings['tempDir']);
             return;
         }
 
@@ -139,9 +135,19 @@ class WorkerMergeUploadedFile extends WorkerBase
         ]);
 
         // Delete uploaded file after 10 minutes
-        $cleanupCmd = '/sbin/shell_functions.sh killprocesses '
-            . $settings['tempDir'] . ' -TERM 0;rm -rf ' . $settings['tempDir'];
-        Processes::mwExecBg($cleanupCmd, '/dev/null', 600);
+        $this->scheduleCleanup($settings['tempDir']);
+    }
+
+    /**
+     * Removes the upload directory after 10 minutes.
+     *
+     * @param string $tempDir The temporary directory where the uploaded parts are stored.
+     * @return void
+     */
+    private function scheduleCleanup(string $tempDir): void
+    {
+        $dir = escapeshellarg($tempDir);
+        Processes::mwExecBg("/sbin/shell_functions.sh killprocesses $dir -TERM 0;rm -rf $dir", '/dev/null', 600);
     }
 
     /**

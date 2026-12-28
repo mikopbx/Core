@@ -408,7 +408,7 @@ class DataStructure extends AbstractDataStructure implements OpenApiSchemaProvid
                 'fileId' => [
                     'type' => 'string',
                     'description' => 'rest_param_module_file_id',
-                    'maxLength' => 100,
+                    'maxLength' => 255,
                     'sanitize' => 'string',
                     'example' => 'upload-123'
                 ],

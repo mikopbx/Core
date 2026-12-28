@@ -178,16 +178,17 @@ class FilesManagementProcessor extends Injectable
         // Support both 'resumableIdentifier' (v3 API) and 'id' (legacy) for backward compatibility
         $uploadId = $data['resumableIdentifier'] ?? $data['id'] ?? '';
 
-        $res = StatusUploadFileAction::main($uploadId);
-        if (($res->data[FilesConstants::D_STATUS] ?? '') !== FilesConstants::STATUS_NOT_FOUND || $uploadId === '') {
-            return $res;
+        // The client may ask with the identifier it has sent, not with the upload_id from the response
+        if (!empty($uploadId)) {
+            $ownStatus = StatusUploadFileAction::main(
+                UploadFileAction::scopedUploadId((string)$uploadId, $data['uploadOwner'])
+            );
+            if ($ownStatus->data[FilesConstants::D_STATUS] !== FilesConstants::STATUS_NOT_FOUND) {
+                return $ownStatus;
+            }
         }
 
-        // The client may ask with the identifier it has sent, not with the upload_id from the response
-        $ownStatus = StatusUploadFileAction::main(
-            UploadFileAction::scopedUploadId($uploadId, $data['uploadOwner'])
-        );
-        return $ownStatus->success ? $ownStatus : $res;
+        return StatusUploadFileAction::main($uploadId);
     }
 
     /**

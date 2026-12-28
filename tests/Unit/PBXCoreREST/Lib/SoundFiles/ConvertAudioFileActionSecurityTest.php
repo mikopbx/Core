@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MikoPBX\Tests\Unit\PBXCoreREST\Lib\SoundFiles;
 
 use MikoPBX\Core\System\Directories;
+use MikoPBX\PBXCoreREST\Lib\Files\UploadFileAction;
 use MikoPBX\PBXCoreREST\Lib\SoundFiles\ConvertAudioFileAction;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
@@ -58,7 +59,27 @@ class ConvertAudioFileActionSecurityTest extends TestCase
         $method = new ReflectionMethod(ConvertAudioFileAction::class, 'validateUploadedSource');
         $method->setAccessible(true);
 
-        return $method->invoke(null, $filename, $category);
+        return $method->invoke(null, $filename, $category, UploadFileAction::uploadOwner(['token_id' => '1']));
+    }
+
+    private function createUpload(string $tokenId, string $name, string $content): string
+    {
+        $uploadDir = $this->tmpDir . '/uploads';
+        $this->setUploadDirectory($uploadDir);
+        $owner = UploadFileAction::uploadOwner(['token_id' => $tokenId]);
+        $dir = $uploadDir . '/' . UploadFileAction::scopedUploadId('upload', $owner);
+        mkdir($dir, 0o755, true);
+        file_put_contents("$dir/$name", $content);
+
+        return "$dir/$name";
+    }
+
+    public function testUploadOfAnotherOwnerIsRejectedAndPreserved(): void
+    {
+        $package = $this->createUpload('2', 'module.zip', 'not audio');
+        $this->assertFalse($this->validate($package, 'custom')['valid']);
+        $this->assertFalse($this->validate($package, 'wrong-category')['valid']);
+        $this->assertFileExists($package);
     }
 
     public function testSourceOutsideUploadCacheIsRejectedAndPreserved(): void
@@ -89,11 +110,7 @@ class ConvertAudioFileActionSecurityTest extends TestCase
 
     public function testInvalidConfinedFileIsRemovedBeforeFfmpeg(): void
     {
-        $uploadDir = $this->tmpDir . '/uploads';
-        mkdir($uploadDir);
-        $this->setUploadDirectory($uploadDir);
-        $payload = $uploadDir . '/subtitle.sub';
-        file_put_contents($payload, 'not audio');
+        $payload = $this->createUpload('1', 'subtitle.sub', 'not audio');
 
         $this->assertFalse($this->validate($payload, 'custom')['valid']);
         $this->assertFileDoesNotExist($payload);
@@ -101,11 +118,7 @@ class ConvertAudioFileActionSecurityTest extends TestCase
 
     public function testValidWavInsideUploadCachePassesPreMoveValidation(): void
     {
-        $uploadDir = $this->tmpDir . '/uploads';
-        mkdir($uploadDir);
-        $this->setUploadDirectory($uploadDir);
-        $wav = $uploadDir . '/prompt.wav';
-        file_put_contents($wav, "RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00");
+        $wav = $this->createUpload('1', 'prompt.wav', "RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00");
 
         $result = $this->validate($wav, 'moh');
 

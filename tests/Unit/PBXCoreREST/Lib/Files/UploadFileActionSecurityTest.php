@@ -108,6 +108,41 @@ class UploadFileActionSecurityTest extends TestCase
         $this->assertMatchesRegularExpression('/^[a-f0-9]{16}-818-Modulezip$/', $ids[0]);
     }
 
+    public function testUploadIdFitsDirectoryNameLimit(): void
+    {
+        $owner = UploadFileAction::uploadOwner(['token_id' => '1']);
+        $prefix = UploadFileAction::ownerPrefix($owner);
+
+        $longest = str_repeat('a', 238);
+        $this->assertSame($prefix . $longest, UploadFileAction::scopedUploadId($longest, $owner));
+        foreach ([239, 255] as $length) {
+            $id = UploadFileAction::scopedUploadId(str_repeat('a', $length), $owner);
+            $this->assertLessThanOrEqual(255, strlen($id));
+            $this->assertStringStartsWith($prefix, $id);
+            $this->assertNotSame($id, UploadFileAction::scopedUploadId(str_repeat('a', $length - 1) . 'b', $owner));
+        }
+    }
+
+    public function testIssuedUploadIdIsStableOnlyForItsOwner(): void
+    {
+        $owner = UploadFileAction::uploadOwner(['token_id' => '1']);
+        $other = UploadFileAction::uploadOwner(['token_id' => '2']);
+
+        foreach (['818-Modulezip', str_repeat('a', 255)] as $identifier) {
+            $id = UploadFileAction::scopedUploadId($identifier, $owner);
+            $this->assertSame($id, UploadFileAction::scopedUploadId($id, $owner));
+            $this->assertNotSame($id, UploadFileAction::scopedUploadId($id, $other));
+        }
+    }
+
+    public function testApiKeyOwnerDoesNotDependOnIdType(): void
+    {
+        $this->assertSame(
+            UploadFileAction::uploadOwner(['token_id' => 1]),
+            UploadFileAction::uploadOwner(['token_id' => '1'])
+        );
+    }
+
     public function testResumableBrowserMimeTypeIsRecognized(): void
     {
         $method = new ReflectionMethod(UploadFileAction::class, 'resolveMimeType');

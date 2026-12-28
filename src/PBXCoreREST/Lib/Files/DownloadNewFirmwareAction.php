@@ -37,7 +37,7 @@ use Phalcon\Di\Injectable;
  */
 class DownloadNewFirmwareAction extends Injectable
 {
-    /** File the downloader writes into "<uploadDir>/<version>/". */
+    /** File the downloader writes into the directory returned by downloadDir(). */
     public const string FIRMWARE_FILE_NAME = 'update.img';
 
     /**
@@ -94,7 +94,8 @@ class DownloadNewFirmwareAction extends Injectable
         if (!self::isValidVersionDir($version)) {
             $version = (string)time();
         }
-        $firmwareDirTmp = "$uploadDir/{$version}";
+        $owner = $data['uploadOwner'] ?? UploadFileAction::uploadOwner([]);
+        $firmwareDirTmp = self::downloadDir($uploadDir, $version, $owner);
 
         if (file_exists($firmwareDirTmp)) {
             $rm = Util::which('rm');
@@ -122,6 +123,21 @@ class DownloadNewFirmwareAction extends Injectable
         $res->data[FilesConstants::D_STATUS] = FilesConstants::DOWNLOAD_IN_PROGRESS;
 
         return $res;
+    }
+
+    /**
+     * Directory for the image. It is emptied before a download, so it must not match an upload
+     * or a download of another user. Uploads of the same user are kept apart too: a file uploaded
+     * as download_settings.json would tell the downloader where to write.
+     *
+     * @param string $uploadDir Upload dir
+     * @param string $version Version accepted by isValidVersionDir()
+     * @param string $owner Result of UploadFileAction::uploadOwner()
+     * @return string
+     */
+    private static function downloadDir(string $uploadDir, string $version, string $owner): string
+    {
+        return "$uploadDir/" . UploadFileAction::scopedUploadId($version, "firmware:$owner");
     }
 
     /**
