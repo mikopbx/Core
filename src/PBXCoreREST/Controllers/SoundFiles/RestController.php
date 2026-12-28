@@ -20,6 +20,7 @@
 namespace MikoPBX\PBXCoreREST\Controllers\SoundFiles;
 
 use MikoPBX\PBXCoreREST\Controllers\BaseRestController;
+use MikoPBX\PBXCoreREST\Controllers\ChunkedUploadTrait;
 use MikoPBX\PBXCoreREST\Lib\SoundFilesManagementProcessor;
 use MikoPBX\PBXCoreREST\Lib\SoundFiles\DataStructure;
 use MikoPBX\PBXCoreREST\Attributes\{
@@ -69,6 +70,8 @@ use MikoPBX\PBXCoreREST\Lib\Common\CommonDataStructure;
 )]
 class RestController extends BaseRestController
 {
+    use ChunkedUploadTrait;
+
     /**
      * The processor class to handle requests
      * @var string
@@ -304,7 +307,7 @@ class RestController extends BaseRestController
     #[ApiResponse(403, 'rest_response_403_forbidden', 'PBXApiResult')]
     public function uploadFile(): void
     {
-        // Implementation handled by BaseRestController
+        // Implementation handled by handleCustomRequest()
     }
 
     /**
@@ -326,5 +329,22 @@ class RestController extends BaseRestController
     public function convertAudioFile(): void
     {
         // Implementation handled by BaseRestController
+    }
+
+    /**
+     * Uploads are read from the multipart request, all other custom methods go through the standard pipeline.
+     *
+     * @param string|null $idOrMethod
+     * @param string|null $customMethod
+     * @return void
+     */
+    public function handleCustomRequest(?string $idOrMethod = null, ?string $customMethod = null): void
+    {
+        if (($customMethod ?? $idOrMethod) === 'uploadFile' && $this->request->getMethod() === 'POST') {
+            $this->handleChunkedUpload();
+            return;
+        }
+
+        parent::handleCustomRequest($idOrMethod, $customMethod);
     }
 }

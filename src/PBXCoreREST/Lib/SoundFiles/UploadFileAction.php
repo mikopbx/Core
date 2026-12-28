@@ -53,6 +53,12 @@ class UploadFileAction
     {
         // Use the existing Files upload mechanism
         $category = $data['category'] ?? SoundFiles::CATEGORY_CUSTOM;
+        if (!in_array($category, [SoundFiles::CATEGORY_CUSTOM, SoundFiles::CATEGORY_MOH, 'sound'], true)) {
+            $res = new PBXApiResult();
+            $res->processor = __METHOD__;
+            $res->messages['error'][] = 'Invalid sound file category';
+            return $res;
+        }
         
         // Call the existing upload action. The route already states the category,
         // so clients need not repeat it in the body: pass the resolved one down

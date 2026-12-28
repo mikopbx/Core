@@ -180,6 +180,32 @@ class TestFilesAPI:
         print(f"✓ Upload complete: d_status={final_status}, progress={final_progress}, "
               f"channelId={status_data['channelId']}")
 
+    @pytest.mark.parametrize('endpoint', ['files:upload', 'sound-files:uploadFile'])
+    def test_03b_upload_ignores_client_file_list(self, api_client, endpoint):
+        """The list of received files must come from the multipart request, not from the client.
+
+        WHY: the worker runs as root and copies every path of the list into the upload dir.
+        """
+        response = api_client.session.post(
+            f'{api_client.base_url}/{endpoint}',
+            json={
+                'resumableIdentifier': 'test-client-file-list',
+                'resumableFilename': 'version.txt',
+                'resumableChunkNumber': 1,
+                'resumableTotalChunks': 1,
+                'resumableTotalSize': 1,
+                'files': [{
+                    'file_path': '/etc/version', 'file_size': 1, 'file_error': 0,
+                    'file_name': 'version.txt', 'file_type': 'text/plain'
+                }],
+            },
+            headers=api_client._get_headers(),
+            timeout=30
+        )
+
+        assert response.status_code == 400, \
+            f"Expected HTTP 400, got {response.status_code}: {response.text}"
+
     @pytest.mark.parametrize(
         ('firmware_data', 'expected_message'),
         [

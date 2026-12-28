@@ -82,4 +82,16 @@ final class UploadOwnerIsolationTest extends TestCase
         $this->assertFalse($result->success);
         $this->assertFileExists("$dir/module.zip");
     }
+
+    public function testSoundRouteRejectsOtherCategories(): void
+    {
+        foreach (['archive', 'firmware', '', 'unknown'] as $category) {
+            $result = SoundFilesManagementProcessor::callBack([
+                'action' => 'uploadFile',
+                'data' => ['category' => $category],
+                'sessionContext' => [],
+            ]);
+            $this->assertSame(['Invalid sound file category'], $result->messages['error'] ?? null);
+        }
+    }
 }

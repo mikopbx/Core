@@ -109,6 +109,8 @@ class SoundFilesManagementProcessor extends Injectable
 
         if (in_array($action, [SoundFileAction::UPLOAD_FILE, SoundFileAction::CONVERT_AUDIO_FILE], true)) {
             $data['uploadOwner'] = FilesUploadFileAction::uploadOwner($request['sessionContext'] ?? []);
+            // Rate limiting must not trust an address sent by the client
+            $data['clientIp'] = $request['sessionContext']['remote_addr'] ?? '';
         }
 
         // Execute action using match expression (PHP 8)
