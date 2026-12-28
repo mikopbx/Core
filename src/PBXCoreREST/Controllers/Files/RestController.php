@@ -287,6 +287,23 @@ class RestController extends BaseRestController
     }
 
     /**
+     * A file is addressed only by the path in the URL, which the permission check sees.
+     * Without it the path would be taken from the request body (GHSA-g76c-3785-rxp2).
+     *
+     * @param string|null $id File path
+     * @return void
+     */
+    public function handleCRUDRequest(?string $id = null): void
+    {
+        if ($id === null || $id === '') {
+            $this->sendErrorResponse('File path is required in the URL', 400);
+            return;
+        }
+
+        parent::handleCRUDRequest($id);
+    }
+
+    /**
      * Override handleCustomRequest to handle chunked upload specially
      *
      * Only the 'upload' method needs pre-processing (file data extraction from multipart request)

@@ -276,7 +276,8 @@ abstract class BaseRestController extends BaseController
         }
 
         // Add ID to request data if provided in URL (overwrites body id)
-        if (!empty($id)) {
+        // GHSA-g76c-3785-rxp2: permissions are checked against the URL, so "0" must not fall back to the body
+        if ($id !== null && $id !== '') {
             $requestData['id'] = $id;
         }
         
@@ -349,7 +350,7 @@ abstract class BaseRestController extends BaseController
         }
 
         // Validate resource-level methods have an ID
-        if ($this->isResourceLevelMethod($actualMethod) && empty($id)) {
+        if ($this->isResourceLevelMethod($actualMethod) && ($id === null || $id === '')) {
             $this->sendErrorResponse("Method '$actualMethod' requires a resource ID", 400);
             return;
         }
@@ -363,7 +364,7 @@ abstract class BaseRestController extends BaseController
         }
 
         // Add ID if provided for resource-specific custom methods (overwrites body id)
-        if (!empty($id)) {
+        if ($id !== null && $id !== '') {
             $requestData['id'] = $id;
         }
 

@@ -281,6 +281,30 @@ class TestFilesAPI:
             f"Expected HTTP 422 for {path}, got {response.status_code}: {response.text}"
         assert response.json().get('result') is False
 
+    def test_04c_path_is_taken_only_from_url(self, api_client):
+        """GHSA-g76c-3785-rxp2: permissions are checked for the URL, so the body or query must not replace its path."""
+        path = '/tmp/mikopbx_test_url_path.txt'
+        marker = 'url-path-marker'
+        api_client.post('system:executeBashCommand', {'command': f'echo {marker} > {path}'})
+        try:
+            for url, expected in (('files/0', 422), ('files/', 400)):
+                response = api_client.get_raw(url, params={'id': path, 'filename': path})
+                assert response.status_code == expected, f"GET {url}: {response.status_code} {response.text}"
+                assert marker not in response.text
+
+                response = api_client.session.put(
+                    f'{api_client.base_url}/{url}',
+                    json={'id': path, 'filename': path, 'content': 'replaced'},
+                    headers=api_client._get_headers(),
+                    timeout=30
+                )
+                assert response.status_code == expected, f"PUT {url}: {response.status_code} {response.text}"
+
+            check = api_client.post('system:executeBashCommand', {'command': f'cat {path}'})
+            assert marker in check['data']['output']
+        finally:
+            api_client.post('system:executeBashCommand', {'command': f'rm -f {path}'})
+
     def test_05_firmware_status_complete_from_prepared_progress_file(self, api_client):
         """Test GET /files:firmwareStatus using prepared files instead of real downloader.
 
