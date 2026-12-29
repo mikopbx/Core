@@ -139,6 +139,7 @@ local function dict()
             d[k] = d[k] + n; return d[k]
         end,
         reset = function() d, expires = {}, {} end,
+        flush_all = function() d, expires = {}, {} end,
     }
 end
 package.preload['resty.redis'] = function()
@@ -152,6 +153,7 @@ local script = assert(compile(source))
 local exit_status
 local function run(name, opts, want_status, want_reads)
     now = 0
+    local lag = 0
     for _, d in pairs(shared) do d.reset() end
     shared.firewall_state:set('enabled', opts.firewall and '1' or '0')
     for k, v in pairs(opts.state or {}) do shared[v[1]]:set(k, v[2]) end
@@ -165,11 +167,13 @@ local function run(name, opts, want_status, want_reads)
         header = {},
         shared = shared, WARN = 1, NOTICE = 2, INFO = 3, HTTP_FORBIDDEN = 403, HTTP_TOO_MANY_REQUESTS = 429,
         log = function() end, say = function() end, null = {},
+        now = function() return now - lag end, update_time = function() lag = 0 end,
         unescape_uri = function(s) return (s:gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end)) end,
         exit = function(s) exit_status = s end,
     }
     for i = 1, opts.repeats or 1 do
         if i == opts.repeats and opts.advance then now = now + opts.advance end
+        if i == opts.repeats and opts.lag then lag = opts.lag end
         script()
     end
     cases = cases + 1
@@ -201,5 +205,10 @@ run('strict whitelist rate blocked', {firewall = true, mode = 'strict', body = c
     ['whitelist:203.0.113.7'] = {'blocked_ips', '1'}, ['rate_blocked:203.0.113.7'] = {'rate_limit', '1'}}}, 429, 0)
 run('balanced whitelist not rate limited', {firewall = true, body = clean, state = {
     ['whitelist:203.0.113.7'] = {'blocked_ips', '1'}, ['rate_blocked:203.0.113.7'] = {'rate_limit', '1'}}}, nil, 1)
+-- The API limit is 500 + 40 per minute: request 541 is refused unless the clock stepped back before it.
+run('rate limit: over the limit', {body = clean, repeats = 541}, 429, 540)
+run('rate limit: clock stepped back an hour', {body = clean, repeats = 541, advance = -3600}, nil, 541)
+run('rate limit: busy worker with a stale clock', {body = clean, repeats = 541, lag = 60}, 429, 540)
+run('rate limit: small clock drift', {body = clean, repeats = 541, advance = -2}, 429, 540)
 print(cases .. ' cases, ' .. failures .. ' failures')
 assert(failures == 0)
