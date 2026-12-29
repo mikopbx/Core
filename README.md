@@ -84,6 +84,7 @@ Download the [latest ISO](https://github.com/mikopbx/Core/releases/latest) and b
 ### First Steps After Installation
 
 Open the web interface and log in with default credentials — username: `admin`, password: `admin`.
+On cloud images the initial password is the instance ID, and in Docker it can be set with the `WEB_ADMIN_PASSWORD` environment variable.
 Then follow the [Quick Start guide](https://docs.mikopbx.com/mikopbx/english/readme/quick-start) to configure your system.
 
 ## Features
@@ -97,8 +98,8 @@ Then follow the [Quick Start guide](https://docs.mikopbx.com/mikopbx/english/rea
 * Fail2Ban, iptables firewall, WebAuthn/Passkey authentication.
 * Modular architecture with a plugins marketplace.
 * PHP 8.4, [Phalcon Framework](https://phalcon.io), Nginx, Redis.
-* REST API with 259+ endpoints and JWT authentication.
-* Cloud auto-provisioning (AWS, GCP, Azure, DigitalOcean, Vultr, Yandex Cloud, VK Cloud, Alibaba Cloud).
+* REST API with 340+ endpoints and JWT authentication.
+* Cloud auto-provisioning (AWS, GCP, Azure, DigitalOcean, Vultr, Yandex Cloud, VK Cloud, Cloud.ru, Selectel, Alibaba Cloud).
 * Modern codebase written according to PSR standards and Airbnb JS style.
 
 ## Requirements
@@ -133,7 +134,7 @@ If you want to add new functionality, we strongly advise you look at the [Module
 
 MikoPBX is built to be worked on with AI coding agents such as Claude Code, OpenAI Codex, Cursor or Gemini CLI:
 
-- Every directory of this repository carries an `AGENTS.md` with the conventions and pitfalls an agent cannot infer from the code alone.
+- The repository root and its key subsystems (under `src/`, `tests/` and `sites/`) carry an `AGENTS.md` with the conventions and pitfalls an agent cannot infer from the code alone.
 - [mikopbx/agent-skills](https://github.com/mikopbx/agent-skills) publishes ready-made skills for module development, REST API work, log analysis, Asterisk validation and translations. Install them into any agent that supports the [Agent Skills](https://agentskills.io) standard:
 
   ```bash
@@ -151,7 +152,7 @@ MikoPBX is a self-contained Linux distribution built on [T2 SDE](https://t2sde.o
 | **Asterisk** | 22 | PBX engine with PJSIP stack |
 | **PHP** | 8.4 | Application runtime |
 | **Phalcon** | 5 | High-performance PHP framework |
-| **Nginx** | 1.29 | Web server with WebSocket support (nchan) |
+| **Nginx** | 1.31 | Web server with WebSocket support (nchan) |
 | **Redis** | 7 | Cache, sessions, and API queue |
 | **Beanstalkd** | 1.12 | Background job processing |
 | **Fail2Ban** | 1 | Intrusion prevention |
@@ -165,7 +166,7 @@ src/
 ├── Common/           # Models, translations, DI providers
 ├── Core/             # Asterisk configs, system utilities, workers
 ├── Modules/          # Module framework
-├── PBXCoreREST/      # REST API (49 controllers, 259+ endpoints)
+├── PBXCoreREST/      # REST API (49 controllers, 340+ endpoints)
 └── Service/          # Service layer
 ```
 
