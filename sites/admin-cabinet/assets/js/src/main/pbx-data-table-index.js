@@ -235,9 +235,10 @@ class PbxDataTableIndex {
                     if (type === 'display') {
                         return '';
                     }
+                    // DataTables decodes search text with "&" through innerHTML, so it is escaped as well
                     // If search_index is not provided by backend, generate it from row data
                     if (data) {
-                        return data;
+                        return SecurityUtils.escapeHtml(data);
                     }
                     
                     // Fallback: generate search index from visible fields
@@ -267,7 +268,7 @@ class PbxDataTableIndex {
                             }
                         }
                     });
-                    return searchableFields.join(' ').toLowerCase();
+                    return SecurityUtils.escapeHtml(searchableFields.join(' ').toLowerCase());
                 }
             });
         }
@@ -780,8 +781,8 @@ class PbxDataTableIndex {
                 }
             }
             
-            // For search and other operations, return plain text
-            return data;
+            // DataTables decodes search text with "&" through innerHTML, other operations get plain text
+            return type === 'filter' ? SecurityUtils.escapeHtml(data) : data;
         };
     }
     

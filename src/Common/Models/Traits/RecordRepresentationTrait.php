@@ -349,7 +349,7 @@ trait RecordRepresentationTrait
             $result = $this->t(
                 'rep' . $category,
                 [
-                    'represent' => "<a href='$link'>" . $this->escapeRepresent($name) . '</a>',
+                    'represent' => "<a href='$link'>" . $this->escapeRepresent((string)$name) . '</a>',
                 ]
             );
         } else {
@@ -366,14 +366,14 @@ trait RecordRepresentationTrait
      *
      * @return string
      */
-    private function escapeRepresent(string $represent): string
+    protected function escapeRepresent(string $represent): string
     {
         $parts = preg_split(
             '/(<i\s+class=(?:"[\w\s-]+"|\'[\w\s-]+\')\s*>|<\/i>)/i',
             $represent,
             -1,
             PREG_SPLIT_DELIM_CAPTURE
-        );
+        ) ?: [$represent];
         foreach ($parts as $index => $part) {
             // Odd elements are the captured icon tags
             if ($index % 2 === 0) {

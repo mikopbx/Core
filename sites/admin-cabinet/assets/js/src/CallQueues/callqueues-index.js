@@ -66,7 +66,7 @@ const queueTable = {
                             return SecurityUtils.sanitizeObjectRepresentations(data) || '—';
                         }
                         // For search, use the pre-generated search_index from backend
-                        return row.search_index || data || '';
+                        return SecurityUtils.sanitizeObjectRepresentations(row.search_index || data);
                     }
                 },
                 {

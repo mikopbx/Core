@@ -712,7 +712,7 @@ class Extensions extends ModelsBase
         );
         $currentRepresent = 'unknown';
         if ($existingRecord !== null) {
-            $currentRepresent = $existingRecord->getRepresent();
+            $currentRepresent = $this->escapeRepresent($existingRecord->getRepresent());
         }
 
         $validation = new Validation();
@@ -742,7 +742,7 @@ class Extensions extends ModelsBase
                     new Message(
                         $this->t('mo_UserCanHaveOnlyOneGeneralExtensionPerType', [
                             'type' => $this->type,
-                            'existing' => $conflictingGeneral->getRepresent()
+                            'existing' => $this->escapeRepresent($conflictingGeneral->getRepresent())
                         ])
                     )
                 );

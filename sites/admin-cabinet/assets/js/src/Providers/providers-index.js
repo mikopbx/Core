@@ -114,8 +114,8 @@ const providers = {
                             return `<span>${safeRepresentation}</span><br><span class="features failure"></span>`;
                         }
                         
-                        // For search and other operations, return plain text
-                        return [data, row.note, row.type].filter(Boolean).join(' ');
+                        // For search and other operations: DataTables decodes this text through innerHTML
+                        return SecurityUtils.sanitizeObjectRepresentations([data, row.note, row.type].filter(Boolean).join(' '));
                     }
                 },
                 {

@@ -84,7 +84,7 @@ const customFilesTable = {
                         if (type === 'display') {
                             return SecurityUtils.escapeHtml(data) || '—';
                         }
-                        return data || '';
+                        return SecurityUtils.escapeHtml(data);
                     }
                 },
                 {
@@ -96,7 +96,7 @@ const customFilesTable = {
                             const modeKey = 'cf_FileActions' + (data || 'None').charAt(0).toUpperCase() + (data || 'none').slice(1);
                             return globalTranslate[modeKey] || SecurityUtils.escapeHtml(data) || '—';
                         }
-                        return data || '';
+                        return SecurityUtils.escapeHtml(data);
                     }
                 },
                 {
@@ -118,7 +118,7 @@ const customFilesTable = {
 
                             return SecurityUtils.escapeHtml(data);
                         }
-                        return data || '';
+                        return SecurityUtils.escapeHtml(data);
                     }
                 }
             ],

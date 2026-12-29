@@ -421,10 +421,10 @@ const ProviderStatusMonitor = {
         if (host || username) {
             tooltip += `<div class="provider-status-tooltip__section">`;
             if (host) {
-                tooltip += `<div class="provider-status-tooltip__info-item">Host: <strong>${host}</strong></div>`;
+                tooltip += `<div class="provider-status-tooltip__info-item">Host: <strong>${SecurityUtils.escapeHtml(host)}</strong></div>`;
             }
             if (username) {
-                tooltip += `<div class="provider-status-tooltip__info-item">User: <strong>${username}</strong></div>`;
+                tooltip += `<div class="provider-status-tooltip__info-item">User: <strong>${SecurityUtils.escapeHtml(username)}</strong></div>`;
             }
             tooltip += `</div>`;
         }

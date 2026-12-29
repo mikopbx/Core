@@ -793,7 +793,7 @@ const networks = {
         // Create tabs for existing interfaces
         data.interfaces.forEach((iface, index) => {
             const tabId = iface.id;
-            const tabLabel = `${iface.name || iface.interface} (${iface.interface}${iface.vlanid !== '0' && iface.vlanid !== 0 ? `.${iface.vlanid}` : ''})`;
+            const tabLabel = SecurityUtils.escapeHtml(`${iface.name || iface.interface} (${iface.interface}${iface.vlanid !== '0' && iface.vlanid !== 0 ? `.${iface.vlanid}` : ''})`);
             const isActive = index === 0;
 
             // Create tab menu item
