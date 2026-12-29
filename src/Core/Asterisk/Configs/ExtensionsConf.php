@@ -297,7 +297,7 @@ class ExtensionsConf extends AsteriskConfigClass
 
             '[set-auto-answer-header]' . PHP_EOL .
             'exten => _[hit],1,Hangup' . PHP_EOL.
-            'exten => '.self::ALL_EXTENSION.',1,ExecIf($["${LEN(${PT1C_SIP_HEADER})}" != "0"]?return)' . PHP_EOL . "\t" .
+            'exten => ' . self::ALL_EXTENSION . ',1,ExecIf($["${LEN(${PT1C_SIP_HEADER})}" != "0"]?return)' . PHP_EOL . "\t" .
             'same => n,Set(DST_USER_AGENT=${FILTER(A-Z0-9,${TOUPPER(${PJSIP_CONTACT(${PJSIP_AOR(${EXTEN},contact)},user_agent)})})})' . PHP_EOL . "\t" .
             'same => n,ExecIf($["${STRREPLACE(DST_USER_AGENT,TELEPHONE)}" != "${DST_USER_AGENT}"]?Set(_PT1C_SIP_HEADER=Call-Info:\;answer-after=0))' . PHP_EOL . "\t" .
             'same => n,ExecIf($["${STRREPLACE(DST_USER_AGENT,MICROSIP)}" != "${DST_USER_AGENT}"]?Set(_PT1C_SIP_HEADER=Call-Info:\;answer-after=0))' . PHP_EOL . "\t" .
