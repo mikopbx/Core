@@ -23,6 +23,7 @@ namespace MikoPBX\PBXCoreREST\Lib\OpenAPI;
 
 use MikoPBX\Common\Providers\TranslationProvider;
 use MikoPBX\PBXCoreREST\Lib\PBXApiResult;
+use MikoPBX\PBXCoreREST\Services\ApiKeyPermissionChecker;
 use MikoPBX\PBXCoreREST\Services\ApiMetadataRegistry;
 
 /**
@@ -164,8 +165,6 @@ class GetSimplifiedPermissionsAction
                     }
                 }
 
-                $actionType = self::mapHttpMethodToAction($httpMethod);
-
                 // Check if custom method is resource-level
                 $isResourceLevel = in_array(
                     $customMethod,
@@ -176,6 +175,10 @@ class GetSimplifiedPermissionsAction
                 $customPath = $isResourceLevel ?
                     $path . '/{id}:' . $customMethod :
                     $path . ':' . $customMethod;
+
+                $actionType = ApiKeyPermissionChecker::isReadOnlyPostMethod($httpMethod, $customPath)
+                    ? 'read'
+                    : self::mapHttpMethodToAction($httpMethod);
 
                 $endpoint = $httpMethod . ' ' . $customPath;
 

@@ -720,6 +720,28 @@ class TestApiKeySecretAccess:
             f'syslog:getLogsList must stay readable with a read key, got {response.status_code}'
         )
 
+    def test_06_syslog_read_key_reads_but_cannot_erase(self, make_client):
+        client = make_client({'/api/v3/syslog': 'read'})
+        payload = {'filename': 'system/messages', 'lines': 1}
+
+        for method in ('getLogFromFile', 'getLogTimeRange'):
+            response = client.session.post(
+                f'{client.base_url}/syslog:{method}', json=payload, headers=client._get_headers()
+            )
+            assert response.status_code == 200, (
+                f'syslog:{method} must work with a read key, got {response.status_code}'
+            )
+
+        # A file name that does not exist: nothing is lost if the permission check regresses
+        response = client.session.post(
+            f'{client.base_url}/syslog:eraseFile',
+            json={'filename': 'system/no-such-file.log'},
+            headers=client._get_headers(),
+        )
+        assert response.status_code in (401, 403), (
+            f'syslog:eraseFile must be denied to a read key, got {response.status_code}'
+        )
+
 
 class TestJwtVsApiKeyPermissions:
     """Compare JWT admin token (unrestricted) vs API key permissions (restricted)"""
