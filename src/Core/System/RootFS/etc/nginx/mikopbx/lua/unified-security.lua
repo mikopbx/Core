@@ -130,6 +130,18 @@ if is_localhost(client_ip) then
     return
 end
 
+-- Shared dictionaries expire by the wall clock: entries made while it was ahead outlive a step back
+-- (a 60 s request counter lived for an hour and locked the admin out with 429), so drop them all.
+-- shortcut: steps up to 5 s are ignored, they extend an entry by those seconds at most.
+local last_request_at = rate_limit_cache:get("last_request_at")
+if last_request_at and ngx.now() < last_request_at - 5 then
+    ngx.log(ngx.WARN, "System clock stepped back, security caches are reset")
+    for _, cache in ipairs({blocked_ips_cache, firewall_state_cache, access_cache, rate_limit_cache, waf_exemptions_cache}) do
+        cache:flush_all()
+    end
+end
+rate_limit_cache:set("last_request_at", ngx.now())
+
 -- ===== IPv6 SUPPORT AND PERFORMANCE OPTIMIZATION =====
 --
 -- CIDR CACHING MECHANISM:

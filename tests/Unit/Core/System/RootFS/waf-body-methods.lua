@@ -139,6 +139,7 @@ local function dict()
             d[k] = d[k] + n; return d[k]
         end,
         reset = function() d, expires = {}, {} end,
+        flush_all = function() d, expires = {}, {} end,
     }
 end
 package.preload['resty.redis'] = function()
@@ -164,7 +165,7 @@ local function run(name, opts, want_status, want_reads)
             get_body_data = function() return body end, get_body_file = function() return nil end},
         header = {},
         shared = shared, WARN = 1, NOTICE = 2, INFO = 3, HTTP_FORBIDDEN = 403, HTTP_TOO_MANY_REQUESTS = 429,
-        log = function() end, say = function() end, null = {},
+        log = function() end, say = function() end, null = {}, now = function() return now end,
         unescape_uri = function(s) return (s:gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end)) end,
         exit = function(s) exit_status = s end,
     }
@@ -201,5 +202,9 @@ run('strict whitelist rate blocked', {firewall = true, mode = 'strict', body = c
     ['whitelist:203.0.113.7'] = {'blocked_ips', '1'}, ['rate_blocked:203.0.113.7'] = {'rate_limit', '1'}}}, 429, 0)
 run('balanced whitelist not rate limited', {firewall = true, body = clean, state = {
     ['whitelist:203.0.113.7'] = {'blocked_ips', '1'}, ['rate_blocked:203.0.113.7'] = {'rate_limit', '1'}}}, nil, 1)
+-- The API limit is 500 + 40 per minute: request 541 is refused unless the clock stepped back before it.
+run('rate limit: over the limit', {body = clean, repeats = 541}, 429, 540)
+run('rate limit: clock stepped back an hour', {body = clean, repeats = 541, advance = -3600}, nil, 541)
+run('rate limit: small clock drift', {body = clean, repeats = 541, advance = -2}, 429, 540)
 print(cases .. ' cases, ' .. failures .. ' failures')
 assert(failures == 0)
