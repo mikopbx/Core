@@ -423,8 +423,8 @@ const ExtensionModifyStatusMonitor = {
             const deviceId = `device-${deviceIndex}`;
 
             // Get country information from the most recent session
-            const country = sessions[0]?.country || '';
-            const countryName = sessions[0]?.countryName || '';
+            const country = SecurityUtils.escapeHtml(sessions[0]?.country);
+            const countryName = SecurityUtils.escapeHtml(sessions[0]?.countryName);
 
             // Build country flag HTML
             let countryFlagHtml = '';
@@ -919,15 +919,16 @@ const ExtensionModifyStatusMonitor = {
             const isBanned = this.bannedIps.hasOwnProperty(ip);
 
             // Get country information if IP is banned
-            let ipDisplay = ip;
+            const safeIp = SecurityUtils.escapeHtml(ip);
+            let ipDisplay = safeIp;
             if (isBanned && this.bannedIps[ip]) {
                 const ipData = this.bannedIps[ip];
-                const country = ipData.country || '';
-                const countryName = ipData.countryName || '';
+                const country = SecurityUtils.escapeHtml(ipData.country);
+                const countryName = SecurityUtils.escapeHtml(ipData.countryName);
                 
                 if (country) {
                     // Add country flag with popup tooltip
-                    ipDisplay = `<span class="country-flag" data-content="${countryName}" data-position="top center"><i class="flag ${country.toLowerCase()}"></i></span>${ip}`;
+                    ipDisplay = `<span class="country-flag" data-content="${countryName}" data-position="top center"><i class="flag ${country.toLowerCase()}"></i></span>${safeIp}`;
                 }
             }
 
@@ -940,7 +941,7 @@ const ExtensionModifyStatusMonitor = {
             // Show unban button only for banned IPs
             const actionButton = isBanned
                 ? `<button class="ui mini red icon button unban-ip"
-                           data-ip="${ip}"
+                           data-ip="${safeIp}"
                            data-tooltip="${globalTranslate.ex_SecurityUnban}"
                            data-position="left center">
                        <i class="unlock icon"></i>
