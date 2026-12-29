@@ -86,6 +86,9 @@ function Event_meetme_dial(AGI $agi): array
         $id = $agi->request['agi_uniqueid'] . '_' . Util::generateRandomString();
     }
 
+    // The ID becomes a part of a file name and of the CDR key.
+    $id = preg_replace('/[^A-Za-z0-9._+*#-]/', '_', $id);
+
     $recordingfile = CdrDb::MeetMeSetRecFilename($id);
     $data          = [
         'action'        => 'meetme_dial',

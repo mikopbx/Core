@@ -305,10 +305,10 @@ class IncomingContexts extends AsteriskConfigClass
     }
 
     /**
-     * Cleans the DID and the caller number before anything else in the route uses them.
+     * Cleans the DID and the caller data before anything else in the route uses them.
      *
-     * Both come from the SIP request. A DID with other characters restarts the route with the clean one;
-     * SIP user parameters (";phone-context=...") are cut off.
+     * All of them come from the SIP request. The call always continues with the filtered DID, so the raw
+     * one is never compared; SIP user parameters (";phone-context=...") are cut off.
      *
      * @return string Priorities that follow the first one of a route.
      */
@@ -317,10 +317,19 @@ class IncomingContexts extends AsteriskConfigClass
         $chars = ExtensionsConf::SAFE_NUMBER_CHARS;
 
         return 'same => n,Set(cleanDid=${FILTER(' . $chars . ',${CUT(EXTEN,\;,1)})})' . "\n\t"
-            . 'same => n,GotoIf($[${LEN(${EXTEN})} == ${LEN(${cleanDid})}]?did-clean)' . "\n\t"
-            . 'same => n,ExecIf($[${LEN(${cleanDid})} == 0]?Hangup())' . "\n\t"
-            . 'same => n,Goto(${CONTEXT},${cleanDid},1)' . "\n\t"
-            . 'same => n(did-clean),Set(CALLERID(num)=${FILTER(' . $chars . ',${CUT(CALLERID(num),\;,1)})})' . "\n\t";
+            . 'same => n,ExecIf($["${cleanDid}x" == "x"]?Hangup())' . "\n\t"
+            . 'same => n,' . ExtensionsConf::getLocalNameGuard() . "\n\t"
+            . 'same => n,Goto(${CONTEXT},${cleanDid},did-clean)' . "\n\t"
+            . 'same => n(did-clean),Set(CALLERID(dnid)=${EXTEN})' . "\n\t"
+            // Writing a value makes it valid, so a hidden number and a missing one are left alone.
+            . 'same => n,ExecIf($["${CALLERID(num-valid)}" == "1"]?Set(CALLERID(num)=${FILTER('
+            . $chars . ',${CUT(CALLERID(num),\;,1)})}))' . "\n\t"
+            . 'same => n,ExecIf($["${REDIRECTING(from-num-valid)}" == "1"]?Set(CALLERID(rdnis)=${FILTER('
+            . $chars . ',${CALLERID(rdnis)})}))' . "\n\t"
+            // Line breaks would add lines to the AGI request. The name is not safe for $[...] and ExecIf().
+            . 'same => n,GotoIf($["${CALLERID(name-valid)}" != "1"]?caller-clean)' . "\n\t"
+            . 'same => n,Set(CALLERID(name)=${FILTER(\x20-\xff,${CALLERID(name)})})' . "\n\t"
+            . 'same => n(caller-clean),NoOp(--- DID ${EXTEN} ---)' . "\n\t";
     }
 
     /**

@@ -109,13 +109,13 @@ class InternalContexts extends AsteriskConfigClass
         // The safe pattern is: ${VAR_A}${IF(both_nonempty?&)}${VAR_B} — VAR_A/VAR_B
         // outside the IF, only the neutral '&' inside.
         $hasCerts = SIPConf::hasCertificates();
-        $conf .= 'same => n,Set(DST_CONTACT=${PJSIP_DIAL_CONTACTS(${EXTEN})})' . PHP_EOL . "\t";
+        $conf .= 'same => n,Set(DST_CONTACT=' . self::dialContacts('${EXTEN}') . ')' . PHP_EOL . "\t";
         if ($hasCerts) {
-            $conf .= 'same => n,Set(WS_CONTACTS=${PJSIP_DIAL_CONTACTS(${EXTEN}-WS)})' . PHP_EOL . "\t" .
+            $conf .= 'same => n,Set(WS_CONTACTS=' . self::dialContacts('${EXTEN}-WS') . ')' . PHP_EOL . "\t" .
                      'same => n,Set(DST_CONTACT=${DST_CONTACT}' .
                      '${IF($["${DST_CONTACT}x" != "x" && "${WS_CONTACTS}x" != "x"]?&)}' .
                      '${WS_CONTACTS})' . PHP_EOL . "\t" .
-                     'same => n,Set(TLS_CONTACTS=${PJSIP_DIAL_CONTACTS(${EXTEN}-TLS)})' . PHP_EOL . "\t" .
+                     'same => n,Set(TLS_CONTACTS=' . self::dialContacts('${EXTEN}-TLS') . ')' . PHP_EOL . "\t" .
                      'same => n,Set(DST_CONTACT=${DST_CONTACT}' .
                      '${IF($["${DST_CONTACT}x" != "x" && "${TLS_CONTACTS}x" != "x"]?&)}' .
                      '${TLS_CONTACTS})' . PHP_EOL . "\t";
@@ -131,6 +131,21 @@ class InternalContexts extends AsteriskConfigClass
 
         // Return the assembled dialplan configuration.
         return $conf;
+    }
+
+    /**
+     * Returns the expression with the contacts of an endpoint for Dial().
+     *
+     * The phone chooses its Contact: a quote in it would end a string in $[...], a comma or a bracket
+     * would change the arguments of Dial(). Only characters of an ordinary SIP URI are left.
+     *
+     * @param string $endpoint Endpoint name, may contain dialplan variables.
+     *
+     * @return string Dialplan expression.
+     */
+    private static function dialContacts(string $endpoint): string
+    {
+        return '${FILTER(-0-9A-Za-z_.~!*%+=/:\;?@[]#&,${PJSIP_DIAL_CONTACTS(' . $endpoint . ')})}';
     }
 
     /**
@@ -265,9 +280,10 @@ class InternalContexts extends AsteriskConfigClass
         $conf = '[' . ExtensionsConf::PHONE_REDIRECT_CONTEXT . "]\n";
         $conf .= 'exten => ' . ExtensionsConf::ALL_EXTENSION
             . ',1,NoOp(--- Forwarded by the phone to ${EXTEN} ---)' . "\n\t";
-        // The number comes from the phone: a comma in it would skip the check of [all_peers].
-        $conf .= 'same => n,Set(cleanNumber=${FILTER(\*\#\+1234567890,${EXTEN})})' . "\n\t";
-        $conf .= 'same => n,ExecIf($[${LEN(${EXTEN})} != ${LEN(${cleanNumber})}]?Goto(${CONTEXT},${cleanNumber},$[${PRIORITY} + 1]))' . "\n\t";
+        // The number comes from the phone and is a part of the name of this Local channel, which other
+        // contexts put into $[...]. The name cannot be cleaned, so such a call is hung up.
+        $conf .= 'same => n,' . ExtensionsConf::getLocalNameGuard() . "\n\t";
+        $conf .= ExtensionsConf::generateCleanNumberGoto('cleanNumber');
         $conf .= 'same => n,GotoIf($["${ISTRANSFER}x" != "x"]?transfer)' . "\n\t";
         $conf .= 'same => n,Set(__pt1c_UNIQUEID=${UNDEFINED})' . "\n\t";
         $conf .= 'same => n,Goto(' . $allPeers . ',${EXTEN},1)' . "\n\t";
@@ -310,8 +326,9 @@ class InternalContexts extends AsteriskConfigClass
         $conf .= 'same => n,ExecIf($[ "${ORIGINATE_SRC_CHANNEL}x" != "x" ]?Hangup())' . PHP_EOL . "\t";
 
         // Filter special characters. Only allow digits.
-        $conf .= 'same => n,Set(cleanNumber=${FILTER(\*\#\+1234567890,${EXTEN})})' . "\n\t";
-        $conf .= 'same => n,ExecIf($[${LEN(${EXTEN})} != ${LEN(${cleanNumber})}]?Goto(${CONTEXT},${cleanNumber},$[${PRIORITY} + 1]))' . "\n\t";
+        $conf .= 'same => n,' . ExtensionsConf::getLocalNameGuard() . "\n\t";
+        $conf .= ExtensionsConf::generateCleanNumberGoto('cleanNumber');
+        $conf .= 'same => n,Set(CALLERID(dnid)=${EXTEN})' . "\n\t";
 
         // Include additional modules and set up various channel and call parameters.
         $conf .= $this->generateAdditionalModulesAllPeersContext();
@@ -322,13 +339,16 @@ class InternalContexts extends AsteriskConfigClass
         $conf .= 'same => n,ExecIf($["${CHANNEL(channeltype)}" == "Local"]?Gosub(set_orign_chan,s,1))' . "\n\t";
 
         // Set caller ID if not already set.
-        $conf .= 'same => n,ExecIf($[${LEN(${CALLERID(num)})} == 0]?Set(CALLERID(num)=${FROM_PEER}))' . "\n\t";
-        $conf .= 'same => n,ExecIf($[${LEN(${CALLERID(num)})} == 0]?Set(CALLERID(name)=${FROM_PEER}))' . "\n\t";
+        // The phone chooses the number in From, so only its filtered copy is used.
+        $conf .= 'same => n,Set(cleanCallerId=${FILTER(' . ExtensionsConf::SAFE_NUMBER_CHARS
+            . ',${CALLERID(num)})})' . "\n\t";
+        $conf .= 'same => n,ExecIf($["${cleanCallerId}x" == "x"]?Set(cleanCallerId=${FROM_PEER}))' . "\n\t";
+        $conf .= 'same => n,Set(CALLERID(num)=${cleanCallerId})' . "\n\t";
+        $conf .= 'same => n,ExecIf($["${cleanCallerId}x" == "x"]?Set(CALLERID(name)=${FROM_PEER}))' . "\n\t";
 
         // Set FROM_PEER variable if channel type is Local and FROM_PEER is not set.
-        $conf .= 'same => n,GotoIf($["${CHANNEL(channeltype)}" != "Local" || ${LEN(${FROM_PEER})} > 0]?peer-set)' . "\n\t";
-        $conf .= 'same => n,Set(__FROM_PEER=${FILTER(' . ExtensionsConf::SAFE_NUMBER_CHARS . ',${CALLERID(num)})})' . "\n\t";
-        $conf .= 'same => n(peer-set),Set(CHANNEL(hangup_handler_wipe)=hangup_handler,s,1)' . "\n\t";
+        $conf .= 'same => n,ExecIf($["${CHANNEL(channeltype)}" == "Local" && "${FROM_PEER}x" == "x"]?Set(__FROM_PEER=${cleanCallerId}))' . "\n\t";
+        $conf .= 'same => n,Set(CHANNEL(hangup_handler_wipe)=hangup_handler,s,1)' . "\n\t";
 
         // Set hangup handler and go to ISTRANSFER dial extension (see generatePhoneRedirect() for the skip).
         $conf .= 'same => n,GosubIf($["${REDIRECT_SKIP_TRANSFER_DIAL}" != "1"]?${ISTRANSFER}dial,${EXTEN},1)' . "\n\t";

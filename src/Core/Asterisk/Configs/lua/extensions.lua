@@ -309,6 +309,22 @@ function get_variable(name)
 end
 
 --[[
+    Replaces the characters that cannot be a part of a recording file name.
+
+    The name becomes an argument of MixMonitor, where a comma starts the next argument.
+    WorkerCallEvents::MixMonitor() applies the same rule.
+
+    Parameters:
+    - id: A string with the unique ID of the call.
+
+    Returns:
+    - The ID that is safe to use as a file name.
+]]
+function safeRecordingName(id)
+    return (id:gsub('[^%w._+*#-]', '_'));
+end
+
+--[[
     Checks if conversation recording is enabled for a call between the source and destination.
 
     Parameters:
@@ -1184,7 +1200,7 @@ function event_dial_answer()
         -- Enable recording for real channels
         if(monitorEnable(get_variable("CONNECTEDLINE(num)"), get_variable("CALLERID(num)"), get_variable("FROM_PEER"))) then
             app["NoOp"]("Monitor ... "..get_variable("CONNECTEDLINE(num)").." -> "..get_variable("CALLERID(num)"));
-            local mixFileName = ''..monDir..'/'.. os.date("%Y/%m/%d/%H")..'/'..id;
+            local mixFileName = ''..monDir..'/'.. os.date("%Y/%m/%d/%H")..'/'..safeRecordingName(id);
             local stereoMode = get_variable("MONITOR_STEREO");
 
             -- Determine optimal file extension based on audio codec
@@ -1557,7 +1573,7 @@ function event_transfer_dial_answer()
         -- Activate call recording for real channels
         if(monitorEnable(get_variable("CONNECTEDLINE(num)"), get_variable("CALLERID(num)"), get_variable("FROM_PEER"))) then
             app["NoOp"]("Monitor ... "..get_variable("CONNECTEDLINE(num)").." -> "..get_variable("CALLERID(num)"));
-            local mixFileName = ''..monDir..'/'.. os.date("%Y/%m/%d/%H")..'/'..id;
+            local mixFileName = ''..monDir..'/'.. os.date("%Y/%m/%d/%H")..'/'..safeRecordingName(id);
             local stereoMode = get_variable("MONITOR_STEREO");
 
             -- Determine optimal file extension based on audio codec
@@ -1965,7 +1981,7 @@ function event_dial_app()
     local monDir = get_variable("MONITOR_DIR");
     if(monDir ~= '' and get_variable('NEED_MONITOR')=='1' and  monitorEnable(get_variable("CONNECTEDLINE(num)"), get_variable("CALLERID(num)"), get_variable("FROM_PEER"))) then
         app["NoOp"]("Monitor ... "..get_variable("CONNECTEDLINE(num)").." -> "..get_variable("CALLERID(num)"));
-        local mixFileName = ''..monDir..'/'.. os.date("%Y/%m/%d/%H")..'/'..id;
+        local mixFileName = ''..monDir..'/'.. os.date("%Y/%m/%d/%H")..'/'..safeRecordingName(id);
         local stereoMode = get_variable("MONITOR_STEREO");
 
         -- Determine optimal file extension based on audio codec

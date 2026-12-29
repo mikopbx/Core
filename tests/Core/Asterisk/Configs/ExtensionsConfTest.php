@@ -50,11 +50,14 @@ class ExtensionsConfTest extends AbstractUnitTest
 
         $this->assertStringStartsWith('[hangup_handler]', $conf);
         $fallback = 'same => n,ExecIf($["${ISTRANSFER}x" != "x" && "${TRANSFER_DIAL_HANGUP_SENT}x" == "x"'
-            . ' && "${CUT(CHANNEL,\;,2)}" == "2"'
-            . ' && ("${STRREPLACE(CHANNEL,@internal-transfer-)}" != "${CHANNEL}"'
-            . ' || "${STRREPLACE(CHANNEL,@' . ExtensionsConf::PHONE_REDIRECT_CONTEXT . '-)}" != "${CHANNEL}")]'
+            . ' && "${CHANNEL:-1}" == "2"'
+            . ' && ("${LOCAL_CONTEXT:0:18}" == "internal-transfer-"'
+            . ' || "${LOCAL_CONTEXT:0:18}" == "' . ExtensionsConf::PHONE_REDIRECT_CONTEXT . '-")]'
             . '?Gosub(transfer_dial_hangup,${EXTEN},1(return)))';
         $this->assertStringContainsString($fallback, $conf);
+        // The dialed number is a part of the channel name, so the whole name stays out of $[...].
+        $this->assertStringContainsString('Set(LOCAL_CONTEXT=${FILTER(-a-z,${CUT(CHANNEL,@,2)})})', $conf);
+        $this->assertStringNotContainsString('"${CHANNEL}"', $conf);
         $this->assertLessThan(
             strpos($conf, 'Gosub(hangup_chan,${EXTEN},1)'),
             strpos($conf, 'Gosub(transfer_dial_hangup')
@@ -135,9 +138,8 @@ class ExtensionsConfTest extends AbstractUnitTest
             '[' . ExtensionsConf::PHONE_REDIRECT_CONTEXT . "]\n"
             . 'exten => ' . ExtensionsConf::ALL_EXTENSION
             . ',1,NoOp(--- Forwarded by the phone to ${EXTEN} ---)' . "\n\t"
-            . 'same => n,Set(cleanNumber=${FILTER(\*\#\+1234567890,${EXTEN})})' . "\n\t"
-            . 'same => n,ExecIf($[${LEN(${EXTEN})} != ${LEN(${cleanNumber})}]'
-            . '?Goto(${CONTEXT},${cleanNumber},$[${PRIORITY} + 1]))' . "\n\t"
+            . 'same => n,' . ExtensionsConf::getLocalNameGuard() . "\n\t"
+            . ExtensionsConf::generateCleanNumberGoto('cleanNumber')
             . 'same => n,GotoIf($["${ISTRANSFER}x" != "x"]?transfer)' . "\n\t"
             . 'same => n,Set(__pt1c_UNIQUEID=${UNDEFINED})' . "\n\t"
             . 'same => n,Goto(' . $allPeers . ',${EXTEN},1)' . "\n\t"
@@ -163,10 +165,10 @@ class ExtensionsConfTest extends AbstractUnitTest
     }
 
     /**
-     * A dialed number inside $[...] is executed as dialplan, so [all_peers] may only measure it until it is
-     * replaced by the filtered one. The caller number is never a part of an expression.
+     * A dialed number inside $[...] is executed as dialplan, so [all_peers] continues only with the filtered
+     * one. The caller number is never a part of an expression.
      */
-    public function testAllPeersOnlyMeasuresTheRawNumbers(): void
+    public function testAllPeersUsesOnlyTheFilteredNumbers(): void
     {
         $contexts = new InternalContexts();
         $contexts->getSettings();
@@ -174,12 +176,8 @@ class ExtensionsConfTest extends AbstractUnitTest
         $method->setAccessible(true);
         $conf = $method->invoke($contexts);
 
-        $this->assertStringContainsString(
-            'ExecIf($[${LEN(${EXTEN})} != ${LEN(${cleanNumber})}]?Goto(${CONTEXT},${cleanNumber},$[${PRIORITY} + 1]))',
-            $conf
-        );
+        $this->assertStringContainsString(ExtensionsConf::generateCleanNumberGoto('cleanNumber'), $conf);
         foreach (preg_grep('/If\(/', explode("\n", $conf)) as $line) {
-            $line = str_replace('${LEN(${CALLERID(num)})}', '', $line);
             $this->assertStringNotContainsString('${CALLERID(num)}', $line);
         }
     }

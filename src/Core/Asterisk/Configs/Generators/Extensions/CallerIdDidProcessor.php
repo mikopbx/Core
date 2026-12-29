@@ -217,19 +217,15 @@ class CallerIdDidProcessor
         } elseif (!empty($this->providerSettings['cid_parser_start']) || !empty($this->providerSettings['cid_parser_end'])) {
             // Use delimiter parser
             if (!empty($start) && !empty($end)) {
-                $dialplan .= "\tsame => n,ExecIf(\$[\${LEN(\${tmpCidHeader})} > 0]?"
-                    . "Set(fromCid=\${CUT(CUT(tmpCidHeader,{$start},2),{$end},1)}))\n";
+                $dialplan .= "\tsame => n,Set(fromCid=\${CUT(CUT(tmpCidHeader,{$start},2),{$end},1)})\n";
             } elseif (!empty($start)) {
-                $dialplan .= "\tsame => n,ExecIf(\$[\${LEN(\${tmpCidHeader})} > 0]?"
-                    . "Set(fromCid=\${CUT(tmpCidHeader,{$start},2)}))\n";
+                $dialplan .= "\tsame => n,Set(fromCid=\${CUT(tmpCidHeader,{$start},2)})\n";
             } elseif (!empty($end)) {
-                $dialplan .= "\tsame => n,ExecIf(\$[\${LEN(\${tmpCidHeader})} > 0]?"
-                    . "Set(fromCid=\${CUT(tmpCidHeader,{$end},1)}))\n";
+                $dialplan .= "\tsame => n,Set(fromCid=\${CUT(tmpCidHeader,{$end},1)})\n";
             }
         } else {
             // Use raw value
-            $dialplan .= "\tsame => n,ExecIf(\$[\${LEN(\${tmpCidHeader})} > 0]?"
-                . "Set(fromCid=\${tmpCidHeader}))\n";
+            $dialplan .= "\tsame => n,Set(fromCid=\${tmpCidHeader})\n";
         }
 
         // Keep only CallerID characters before the value reaches CALLERID(num)
@@ -322,13 +318,16 @@ class CallerIdDidProcessor
         }
 
         // Extract DID from Diversion header
-        // First try PJSIP_PARSE_URI, then fallback to CUT method
-        $dialplan .= "\tsame => n,ExecIf(\$[\${LEN(\${tmpDiversion})} > 0]?"
-            . "Set(divNum=\${PJSIP_PARSE_URI(\${tmpDiversion},user)}))\n";
+        // First try PJSIP_PARSE_URI, then fallback to CUT method.
+        // The raw header stays out of ExecIf(): its content would be parsed as a part of the line.
+        $dialplan .= "\tsame => n,Set(divNum=)\n";
+        $dialplan .= "\tsame => n,GotoIf(\$[\"\${FILTER(a-z,\${tmpDiversion})}x\" == \"x\"]?div-parsed)\n";
+        $dialplan .= "\tsame => n,Set(divNum=\${PJSIP_PARSE_URI(\${tmpDiversion},user)})\n";
 
         // Fallback: extract using CUT if PJSIP_PARSE_URI didn't work
-        $dialplan .= "\tsame => n,ExecIf(\$[\${LEN(\${divNum})} == 0 && \${LEN(\${tmpDiversion})} > 0]?"
-            . "Set(divNum=\${CUT(CUT(tmpDiversion,@,1),:,2)}))\n";
+        $dialplan .= "\tsame => n,GotoIf(\$[\"\${FILTER(0-9a-zA-Z*#+,\${divNum})}x\" != \"x\"]?div-parsed)\n";
+        $dialplan .= "\tsame => n,Set(divNum=\${CUT(CUT(tmpDiversion,@,1),:,2)})\n";
+        $dialplan .= "\tsame => n(div-parsed),NoOp()\n";
 
         if ($this->debugMode) {
             $dialplan .= "\tsame => n,NoOp(Extracted DID from Diversion: \${divNum})\n";
@@ -392,19 +391,15 @@ class CallerIdDidProcessor
         } elseif (!empty($this->providerSettings['did_parser_start']) || !empty($this->providerSettings['did_parser_end'])) {
             // Use delimiter parser
             if (!empty($start) && !empty($end)) {
-                $dialplan .= "\tsame => n,ExecIf(\$[\${LEN(\${tmpDidHeader})} > 0]?"
-                    . "Set(didNum=\${CUT(CUT(tmpDidHeader,{$start},2),{$end},1)}))\n";
+                $dialplan .= "\tsame => n,Set(didNum=\${CUT(CUT(tmpDidHeader,{$start},2),{$end},1)})\n";
             } elseif (!empty($start)) {
-                $dialplan .= "\tsame => n,ExecIf(\$[\${LEN(\${tmpDidHeader})} > 0]?"
-                    . "Set(didNum=\${CUT(tmpDidHeader,{$start},2)}))\n";
+                $dialplan .= "\tsame => n,Set(didNum=\${CUT(tmpDidHeader,{$start},2)})\n";
             } elseif (!empty($end)) {
-                $dialplan .= "\tsame => n,ExecIf(\$[\${LEN(\${tmpDidHeader})} > 0]?"
-                    . "Set(didNum=\${CUT(tmpDidHeader,{$end},1)}))\n";
+                $dialplan .= "\tsame => n,Set(didNum=\${CUT(tmpDidHeader,{$end},1)})\n";
             }
         } else {
             // Use raw value
-            $dialplan .= "\tsame => n,ExecIf(\$[\${LEN(\${tmpDidHeader})} > 0]?"
-                . "Set(didNum=\${tmpDidHeader}))\n";
+            $dialplan .= "\tsame => n,Set(didNum=\${tmpDidHeader})\n";
         }
 
         if ($this->debugMode) {
@@ -419,9 +414,9 @@ class CallerIdDidProcessor
     /**
      * Generate the redirect to the extracted DID if it differs from the current EXTEN
      *
-     * The value comes from a SIP header. It enters the expression only through LEN(), and only its
-     * filtered copy is used in Goto: Asterisk substitutes variables before it parses the line, so a
-     * check of the raw value inside the same ExecIf cannot protect that ExecIf.
+     * The value comes from a SIP header, only its filtered copy is used in Goto: Asterisk substitutes
+     * variables before it parses the line, so a check of the raw value inside the same ExecIf cannot
+     * protect that ExecIf. LEN() only skips a DID with other characters, it is not a protection.
      *
      * @param string $variable Name of the channel variable holding the extracted DID
      * @return string Dialplan fragment
@@ -429,7 +424,7 @@ class CallerIdDidProcessor
     private function generateDidRedirect(string $variable): string
     {
         return "\tsame => n,Set(newDid=\${FILTER(0-9a-zA-Z*#+,\${{$variable}})})\n"
-            . "\tsame => n,ExecIf(\$[\${LEN(\${newDid})} > 0 && \${LEN(\${newDid})} == \${LEN(\${{$variable}})}"
+            . "\tsame => n,ExecIf(\$[\${LEN(\${newDid})} > 0 && \"\${LEN(\${newDid})}\" == \"\${LEN(\${{$variable}})}\""
             . " && \"\${newDid}\" != \"\${EXTEN}\"]?Goto({$this->providerId}-incoming,\${newDid},1))\n";
     }
 

@@ -45,8 +45,9 @@ class ExtensionsConf extends AsteriskConfigClass
      * a variable before it parses the line, so any other character may become a part of the dialplan:
      * a quote ends a string in $[...], ")" and ":" start another application in ExecIf(), a comma
      * changes the priority in Goto(). "@" is kept: a provider may send its login as the DID.
+     * "-" is the first one: FILTER() takes it for an unfinished range at the end and drops it.
      */
-    public const string SAFE_NUMBER_CHARS = '0-9A-Za-z*#+_.@-';
+    public const string SAFE_NUMBER_CHARS = '-0-9A-Za-z*#+_.@';
 
     /**
      * Context of extension endpoints, where calls from the phones start.
@@ -229,10 +230,13 @@ class ExtensionsConf extends AsteriskConfigClass
     {
         return '[hangup_handler]' . "\n" .
             'exten => s,1,NoOp(--- hangup - ${CHANNEL} ---)' . "\n\t" .
+            // The name of a Local channel contains the dialed number: only its filtered context is compared.
+            'same => n,Set(LOCAL_CONTEXT=${FILTER(-a-z,${CUT(CHANNEL,@,2)})})' . "\n\t" .
             'same => n,ExecIf($["${ISTRANSFER}x" != "x" && "${TRANSFER_DIAL_HANGUP_SENT}x" == "x"'
-            . ' && "${CUT(CHANNEL,\;,2)}" == "2"'
-            . ' && ("${STRREPLACE(CHANNEL,@internal-transfer-)}" != "${CHANNEL}"'
-            . ' || "${STRREPLACE(CHANNEL,@' . self::PHONE_REDIRECT_CONTEXT . '-)}" != "${CHANNEL}")]'
+            . ' && "${CHANNEL:-1}" == "2"'
+            . ' && ("${LOCAL_CONTEXT:0:' . strlen('internal-transfer-') . '}" == "internal-transfer-"'
+            . ' || "${LOCAL_CONTEXT:0:' . strlen(self::PHONE_REDIRECT_CONTEXT . '-') . '}" == "'
+            . self::PHONE_REDIRECT_CONTEXT . '-")]'
             . '?Gosub(transfer_dial_hangup,${EXTEN},1(return)))' . "\n\t" .
             'same => n,Gosub(hangup_chan,${EXTEN},1)' . "\n\t" .
             'same => n,return' . "\n\n";
@@ -261,18 +265,21 @@ class ExtensionsConf extends AsteriskConfigClass
         // internal-originate context for AMI originate
         $conf .= '[internal-originate]' . PHP_EOL .
             'exten => '.self::ALL_EXTENSION.',1,Set(pt1c_cid=${FILTER(\*\#\+1234567890,${pt1c_cid})})' . PHP_EOL . "\t" .
+            'same => n,Set(pt1c_dst=${FILTER(' . self::SAFE_NUMBER_CHARS . ',${pt1c_dst})})' . PHP_EOL . "\t" .
             'same => n,Set(MASTER_CHANNEL(ORIGINATE_DST_EXTEN)=${IF($["${pt1c_dst}x" == "x"]?${pt1c_cid}:${pt1c_dst})})' . PHP_EOL . "\t" .
-            'same => n,Set(number=${FILTER(\*\#\+1234567890,${EXTEN})})' . PHP_EOL . "\t" .
-            'same => n,ExecIf($[${LEN(${EXTEN})} != ${LEN(${number})}]?Goto(${CONTEXT},${number},$[${PRIORITY} + 1]))' . PHP_EOL . "\t" .
+            self::generateCleanNumberGoto('number') .
             'same => n,Set(__IS_ORGNT=${EMPTY})' . PHP_EOL . "\t" .
 
             'same => n,Gosub(interception_start,${EXTEN},1)' . PHP_EOL . "\t" .
             'same => n,ExecIf($["${pt1c_cid}x" != "x"]?Set(CALLERID(num)=${pt1c_cid}))' . PHP_EOL . "\t" .
-            'same => n,ExecIf($["${origCidName}x" != "x"]?Set(CALLERID(name)=${origCidName}))' . PHP_EOL . "\t" .
-            'same => n,GosubIf($["${DIALPLAN_EXISTS(${CONTEXT}-custom,${EXTEN},1)}" == "1"]?${CONTEXT}-custom,${EXTEN},1)' . PHP_EOL . "\t" .
+            // The name comes from the caller: it must not get into $[...] or ExecIf().
+            'same => n,GotoIf($["${LEN(${origCidName})}" == "0"]?name-set)' . PHP_EOL . "\t" .
+            'same => n,Set(CALLERID(name)=${origCidName})' . PHP_EOL . "\t" .
+            'same => n(name-set),GosubIf($["${DIALPLAN_EXISTS(${CONTEXT}-custom,${EXTEN},1)}" == "1"]?${CONTEXT}-custom,${EXTEN},1)' . PHP_EOL . "\t" .
             'same => n,ExecIf($["${SRC_QUEUE}x" != "x"]?Goto(internal-originate-queue,${EXTEN},1))' . PHP_EOL . "\t" .
-            'same => n,ExecIf($["${CUT(CHANNEL,\;,2)}" == "2"]?Set(__PT1C_SIP_HEADER=${SIPADDHEADER})) ' . PHP_EOL . "\t" .
-            'same => n,ExecIf($["${PJSIP_ENDPOINT(${EXTEN},auth)}x" == "x"]?Goto(internal-num-undefined,${EXTEN},1))' . PHP_EOL . "\t" .
+            'same => n,GotoIf($["${CHANNEL(channeltype)}" != "Local" || "${CHANNEL:-1}" != "2"]?header-set)' . PHP_EOL . "\t" .
+            'same => n,Set(__PT1C_SIP_HEADER=${SIPADDHEADER})' . PHP_EOL . "\t" .
+            'same => n(header-set),ExecIf($["${PJSIP_ENDPOINT(${EXTEN},auth)}x" == "x"]?Goto(internal-num-undefined,${EXTEN},1))' . PHP_EOL . "\t" .
             'same => n,Gosub(set-dial-contacts,${EXTEN},1)' . PHP_EOL . "\t" .
             'same => n,ExecIf($["${FIELDQTY(DST_CONTACT,&)}" != "1" && "${ALLOW_MULTY_ANSWER}" != "1"]?Set(__PT1C_SIP_HEADER=${EMPTY_VAR}))' . PHP_EOL . "\t" .
             // MASTER_CHANNEL(CHANNEL) here is the originate Local;1 leg; [originate-answer-channel] exports to it.
@@ -290,8 +297,8 @@ class ExtensionsConf extends AsteriskConfigClass
 
             '[set-auto-answer-header]' . PHP_EOL .
             'exten => _[hit],1,Hangup' . PHP_EOL.
-            'exten => '.self::ALL_EXTENSION.',1,ExecIf($["${PT1C_SIP_HEADER}x" != "x"]?return)' . PHP_EOL . "\t" .
-            'same => n,Set(DST_USER_AGENT=${TOUPPER(${PJSIP_CONTACT(${PJSIP_AOR(${EXTEN},contact)},user_agent)})})' . PHP_EOL . "\t" .
+            'exten => '.self::ALL_EXTENSION.',1,ExecIf($["${LEN(${PT1C_SIP_HEADER})}" != "0"]?return)' . PHP_EOL . "\t" .
+            'same => n,Set(DST_USER_AGENT=${FILTER(A-Z0-9,${TOUPPER(${PJSIP_CONTACT(${PJSIP_AOR(${EXTEN},contact)},user_agent)})})})' . PHP_EOL . "\t" .
             'same => n,ExecIf($["${STRREPLACE(DST_USER_AGENT,TELEPHONE)}" != "${DST_USER_AGENT}"]?Set(_PT1C_SIP_HEADER=Call-Info:\;answer-after=0))' . PHP_EOL . "\t" .
             'same => n,ExecIf($["${STRREPLACE(DST_USER_AGENT,MICROSIP)}" != "${DST_USER_AGENT}"]?Set(_PT1C_SIP_HEADER=Call-Info:\;answer-after=0))' . PHP_EOL . "\t" .
             'same => n,GosubIf($["${DIALPLAN_EXISTS(${CONTEXT}-custom,${EXTEN},1)}" == "1"]?${CONTEXT}-custom,${EXTEN},1)' . PHP_EOL . "\t" .
@@ -307,8 +314,9 @@ class ExtensionsConf extends AsteriskConfigClass
             // Additional contexts
             '[originate-create-channel] ' . PHP_EOL .
             'exten => _.!,1,ExecIf($[ "${EXTEN}" == "h" ]?Hangup()'. PHP_EOL . "\t" .
-            'same => n,ExecIf($["${PT1C_SIP_HEADER}x" != "x"]?Set(PJSIP_HEADER(add,${CUT(PT1C_SIP_HEADER,:,1)})=${CUT(PT1C_SIP_HEADER,:,2)})) ' . PHP_EOL . "\t" .
-            'same => n,Set(__PT1C_SIP_HEADER=${UNDEFINED}) ' . PHP_EOL . "\t" .
+            'same => n,GotoIf($["${LEN(${PT1C_SIP_HEADER})}" == "0"]?no-header)' . PHP_EOL . "\t" .
+            'same => n,Set(PJSIP_HEADER(add,${CUT(PT1C_SIP_HEADER,:,1)})=${CUT(PT1C_SIP_HEADER,:,2)})' . PHP_EOL . "\t" .
+            'same => n(no-header),Set(__PT1C_SIP_HEADER=${UNDEFINED}) ' . PHP_EOL . "\t" .
             'same => n,return' . PHP_EOL . PHP_EOL .
 
             '[originate-answer-channel]' . PHP_EOL .
@@ -325,8 +333,9 @@ class ExtensionsConf extends AsteriskConfigClass
         $conf .= '[dial_create_chan]' . " \n";
         $conf .= 'exten => s,1,Gosub(lua_${ISTRANSFER}dial_create_chan,${EXTEN},1)' . "\n\t";
         $conf .= 'same => n,Set(pt1c_is_dst=1)' . " \n\t";
-        $conf .= 'same => n,ExecIf($["${PT1C_SIP_HEADER}x" != "x"]?Set(PJSIP_HEADER(add,${CUT(PT1C_SIP_HEADER,:,1)})=${CUT(PT1C_SIP_HEADER,:,2)}))' . " \n\t";
-        $conf .= 'same => n,Set(__PT1C_SIP_HEADER=${UNDEFINED})' . " \n\t";
+        $conf .= 'same => n,GotoIf($["${LEN(${PT1C_SIP_HEADER})}" == "0"]?no-header)' . " \n\t";
+        $conf .= 'same => n,Set(PJSIP_HEADER(add,${CUT(PT1C_SIP_HEADER,:,1)})=${CUT(PT1C_SIP_HEADER,:,2)})' . " \n\t";
+        $conf .= 'same => n(no-header),Set(__PT1C_SIP_HEADER=${UNDEFINED})' . " \n\t";
         $conf .= 'same => n,Set(CHANNEL(hangup_handler_wipe)=hangup_handler,s,1)' . " \n\t";
         // ARG1 is the context for a 302 Moved of the dialed channel (app_dial reads FORWARD_CONTEXT of the
         // forwarding channel). Only [internal-users] passes it; trunk dials keep their own context.
@@ -363,6 +372,42 @@ class ExtensionsConf extends AsteriskConfigClass
         $conf .= 'exten => ' . self::DIGIT_NUMBER_EXTENSION . ',1,NoOp(--- Incoming call from ${CALLERID(num)} ---)' . "\n\t";
         $conf .= 'same => n,GosubIf($["${DIALPLAN_EXISTS(${CONTEXT}-custom,${EXTEN},1)}" == "1"]?${CONTEXT}-custom,${EXTEN},1)' . "\n\t";
         $conf .= 'same => n,return' . "\n\n";
+    }
+
+    /**
+     * Generates the priorities that replace EXTEN with its filtered copy and continue on the next one.
+     *
+     * The Goto is unconditional, as no comparison with the raw number is needed then. A number without
+     * digits (voicemail) keeps its letters; Goto with an empty number would keep the raw one, so the
+     * call is hung up.
+     *
+     * @param string $variable Name of the channel variable for the filtered number.
+     *
+     * @return string Dialplan priorities.
+     */
+    public static function generateCleanNumberGoto(string $variable): string
+    {
+        return 'same => n,Set(' . $variable . '=${FILTER(\*\#\+1234567890,${EXTEN})})' . "\n\t"
+            . 'same => n,ExecIf($["${' . $variable . '}x" == "x"]?Set(' . $variable
+            . '=${FILTER(' . self::SAFE_NUMBER_CHARS . ',${EXTEN})}))' . "\n\t"
+            . 'same => n,ExecIf($["${' . $variable . '}x" == "x"]?Hangup())' . "\n\t"
+            . 'same => n,Goto(${CONTEXT},${' . $variable . '},$[${PRIORITY} + 1])' . "\n\t";
+    }
+
+    /**
+     * Returns the application that hangs up a Local channel with unexpected characters in its name.
+     *
+     * The target of a 302 answer becomes a part of the name of the Local channel. The name cannot be
+     * cleaned, and many contexts put channel names into $[...]. LEN() alone is not a check: a ":" after
+     * an unpaired ")" in the value cuts the function call, so ":" is looked for by the variable name.
+     * The dialed number is not checked here: it may be "8 (495) ..." on a channel with a proper name.
+     *
+     * @return string Dialplan application.
+     */
+    public static function getLocalNameGuard(): string
+    {
+        return 'ExecIf($["${CHANNEL(channeltype)}" == "Local" && (${FIELDQTY(CHANNEL,:)} > 1'
+            . ' || "${LEN(${CHANNEL})}" != "${LEN(${FILTER(' . self::SAFE_NUMBER_CHARS . '/\;,${CHANNEL})})}")]?Hangup())';
     }
 
     /**

@@ -214,7 +214,8 @@ class WorkerCallEvents extends WorkerBase
             return $channelInfo['result_file'] ?? '';
         }
         $resFile = '';
-        $file_name = str_replace('/', '_', $file_name);
+        // The name becomes an argument of MixMonitor, where a comma starts the next one
+        $file_name = preg_replace('/[^A-Za-z0-9._+*#-]/', '_', $file_name);
         if ($this->record_calls) {
             $fileExt = $this->getRecordingFileExtension($channel);
             // $fileExt is reassigned to the EFFECTIVE extension: on resume it follows the

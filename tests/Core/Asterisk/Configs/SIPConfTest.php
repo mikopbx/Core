@@ -21,6 +21,7 @@ namespace MikoPBX\Tests\Core\Asterisk\Configs;
 
 use MikoPBX\Common\Models\Sip;
 use MikoPBX\Common\Providers\RedisClientProvider;
+use MikoPBX\Core\Asterisk\Configs\ExtensionsConf;
 use MikoPBX\Core\Asterisk\Configs\SIPConf;
 use MikoPBX\Core\System\BeanstalkClient;
 use MikoPBX\Core\System\Directories;
@@ -822,7 +823,8 @@ class SIPConfTest extends AbstractUnitTest
 
         $this->assertStringContainsString('[vatsmegapbxru5060-incoming]', $out);
         $this->assertStringContainsString(
-            'exten => _.!,1,Goto(1932012301785060-incoming,${FILTER(0-9A-Za-z*#+_.@-,${CUT(EXTEN,\;,1)})},1)',
+            'exten => _.!,1,' . ExtensionsConf::getLocalNameGuard() . "\n"
+            . "\t" . 'same => n,Goto(1932012301785060-incoming,${FILTER(-0-9A-Za-z*#+_.@,${CUT(EXTEN,\;,1)})},1)',
             $out
         );
         // House-idiom guard: h/i/t hung up, s deliberately falls through to _.!.

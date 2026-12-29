@@ -627,7 +627,8 @@ class SIPConf extends AsteriskConfigClass
             }
             $emittedContextNames[$rawContextId] = true;
             $conf .= "\n[$rawContextId]\n"
-                . 'exten => _.!,1,Goto(' . $canonicalContextId
+                . 'exten => _.!,1,' . ExtensionsConf::getLocalNameGuard() . "\n"
+                . "\tsame => n,Goto(" . $canonicalContextId
                 . ',${FILTER(' . ExtensionsConf::SAFE_NUMBER_CHARS . ',${CUT(EXTEN,\;,1)})},1)' . "\n"
                 . "exten => _[hit],1,Hangup()\n";
         }

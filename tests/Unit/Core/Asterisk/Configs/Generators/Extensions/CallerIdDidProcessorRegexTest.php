@@ -305,9 +305,9 @@ class CallerIdDidProcessorRegexTest extends TestCase
             $dialplan,
             'Goto must only get inbound-extension characters.'
         );
-        // Any other use of the raw value inside $[...] or ExecIf() would run its content
+        // Any use of the raw value inside $[...] or ExecIf() would run its content; "${LEN()}" gives digits
         foreach (preg_grep('/ExecIf|GotoIf|\$\[/', explode("\n", $dialplan)) as $line) {
-            $line = str_replace(['${LEN(${didNum})}', 'Set(didNum='], '', $line);
+            $line = str_replace('"${LEN(${didNum})}"', '', $line);
             $this->assertStringNotContainsString('didNum}', $line);
         }
     }
