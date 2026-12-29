@@ -282,7 +282,7 @@ class ProcessAuthFailuresAction
         // The log line contains text sent by the client (Call-ID), so the value is checked to be an address
         if (
             preg_match('#IPV[46]/[^/]+/([^/]+)/#', $remoteAddress, $ipMatch)
-            && filter_var($ipMatch[1], FILTER_VALIDATE_IP) !== false
+            && filter_var(preg_replace('/%[\w.-]+$/', '', $ipMatch[1]), FILTER_VALIDATE_IP) !== false
         ) {
             $ip = $ipMatch[1];
         } else {
