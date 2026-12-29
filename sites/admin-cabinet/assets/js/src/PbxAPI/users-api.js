@@ -70,7 +70,7 @@ Object.assign(UsersAPI, {
                 if (globalTranslate[response.data['represent']] !== undefined) {
                     message = globalTranslate[response.data['represent']];
                 } else {
-                    message += response.data['represent'];
+                    message += SecurityUtils.sanitizeObjectRepresentations(response.data['represent']);
                 }
                 $error.removeClass('hidden').html(message);
             }

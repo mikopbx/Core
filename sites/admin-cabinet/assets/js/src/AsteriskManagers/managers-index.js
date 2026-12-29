@@ -306,7 +306,7 @@ const asteriskManagersIndex = {
      */
     buildTooltipData(manager, permission, isSystem, hasRead, hasWrite, permDesc) {
         const tooltipData = {
-            header: `${manager} - ${permission.toUpperCase()}`,
+            header: `${SecurityUtils.escapeHtml(manager)} - ${permission.toUpperCase()}`,
             description: null,
             list: []
         };

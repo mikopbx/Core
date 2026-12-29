@@ -46,6 +46,13 @@ final class TextFieldProcessorTest extends TestCase
 
     public static function plainTexts(): array
     {
-        return [['Sales & Support <2001>'], ['a < b > c'], ['Style "Metal" links'], ['Отдел продаж']];
+        return [
+            ['Sales & Support <2001>'],
+            ['a < b > c'],
+            ['Style "Metal" links'],
+            ['Отдел продаж'],
+            ['<link-1> x'],
+            ['<style-guide> dept'],
+        ];
     }
 }

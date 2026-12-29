@@ -1004,13 +1004,13 @@ const ProviderStatusMonitor = {
         if (recentEvents && recentEvents.length > 0) {
             const eventRows = recentEvents.slice(0, 5).map(event => {
                 const eventType = event.type === 'error' ? 'red' : event.type === 'warning' ? 'yellow' : 'green';
-                const eventText = globalTranslate[event.event] || event.event || event.state;
+                const eventText = globalTranslate[event.event] || SecurityUtils.escapeHtml(event.event || event.state);
                 return `
                     <tr>
                         <td><i class="${eventType} circle icon"></i></td>
                         <td>${event.date}</td>
                         <td>${eventText}</td>
-                        <td>${event.state}</td>
+                        <td>${SecurityUtils.escapeHtml(event.state)}</td>
                     </tr>
                 `;
             }).join('');
@@ -1030,7 +1030,7 @@ const ProviderStatusMonitor = {
             <div id="provider-status-details-modal" class="ui large modal">
                 <div class="header">
                     <i class="${stateColor} circle icon"></i>
-                    ${description || uniqid}
+                    ${SecurityUtils.escapeHtml(description || uniqid)}
                 </div>
                 <div class="content">
                     <div class="ui segments">
@@ -1040,13 +1040,13 @@ const ProviderStatusMonitor = {
                                 <div class="column">
                                     <div class="ui list">
                                         <div class="item">
-                                            <strong>${globalTranslate.pr_ProviderId}:</strong> ${uniqid}
+                                            <strong>${globalTranslate.pr_ProviderId}:</strong> ${SecurityUtils.escapeHtml(uniqid)}
                                         </div>
                                         <div class="item">
-                                            <strong>${globalTranslate.pr_Host}:</strong> ${host}
+                                            <strong>${globalTranslate.pr_Host}:</strong> ${SecurityUtils.escapeHtml(host)}
                                         </div>
                                         <div class="item">
-                                            <strong>${globalTranslate.pr_Username}:</strong> ${username}
+                                            <strong>${globalTranslate.pr_Username}:</strong> ${SecurityUtils.escapeHtml(username)}
                                         </div>
                                     </div>
                                 </div>

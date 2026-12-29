@@ -95,7 +95,7 @@ class TextFieldProcessor
             $text = preg_replace('/<' . $tag . '\b[^<]*(?:(?!<\/' . $tag . '>)<[^<]*)*<\/' . $tag . '>/mi', '', $text);
             // Also remove single tags: browsers do not need the closing one (<iframe srcdoc=...>), and an
             // unterminated tag is completed by the markup that follows the value on the page
-            $text = preg_replace('/<\/?' . $tag . '\b[^>]*>?/i', '', $text);
+            $text = preg_replace('/<\/?' . $tag . '(?=[\s\/>]|$)[^>]*>?/i', '', $text);
         }
 
         // Remove javascript: protocol URLs

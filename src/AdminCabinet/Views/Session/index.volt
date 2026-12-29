@@ -5,5 +5,5 @@
         </div>
     </div>
 </div>
-<div id="pbx-version">{{ PBXName }}</div>
+<div id="pbx-version">{{ PBXName|e }}</div>
 {{ content() }}

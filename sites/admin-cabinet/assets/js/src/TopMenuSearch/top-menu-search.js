@@ -84,10 +84,10 @@ const topMenuSearch = {
                 html += '<div class="divider"></div>';
                 html += '	<div class="header">';
                 html += '	<i class="tags icon"></i>';
-                html += option.typeLocalized;
+                html += SecurityUtils.escapeHtml(option.typeLocalized);
                 html += '</div>';
             }
-            html += `<div class="item" data-value="${option[fields.value]}">`;
+            html += `<div class="item" data-value="${SecurityUtils.escapeHtml(option[fields.value])}">`;
             html += option[fields.name];
             html += '</div>';
         });
@@ -109,7 +109,7 @@ const topMenuSearch = {
             formattedResponse.success = true;
             $.each(response.data, (index, item) => {
                 formattedResponse.results.push({
-                    name: item.name,
+                    name: SecurityUtils.sanitizeObjectRepresentations(item.name),
                     value: item.value,
                     type: item.type,
                     typeLocalized: item.typeLocalized,

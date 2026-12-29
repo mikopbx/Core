@@ -82,7 +82,7 @@ const customFilesTable = {
                     data: 'filepath',
                     render: function(data, type, row) {
                         if (type === 'display') {
-                            return data || '—';
+                            return SecurityUtils.escapeHtml(data) || '—';
                         }
                         return data || '';
                     }
@@ -94,7 +94,7 @@ const customFilesTable = {
                         if (type === 'display') {
                             // Translate mode values
                             const modeKey = 'cf_FileActions' + (data || 'None').charAt(0).toUpperCase() + (data || 'none').slice(1);
-                            return globalTranslate[modeKey] || data || '—';
+                            return globalTranslate[modeKey] || SecurityUtils.escapeHtml(data) || '—';
                         }
                         return data || '';
                     }
@@ -111,12 +111,12 @@ const customFilesTable = {
 
                             // If description is long, show it in a popup
                             if (data.length > 80) {
-                                return `<div class="ui basic icon button popuped" data-content="${data}" data-variation="wide">
+                                return `<div class="ui basic icon button popuped" data-content="${SecurityUtils.escapeHtml(data)}" data-variation="wide">
                                             <i class="file text icon"></i>
                                         </div>`;
                             }
 
-                            return data;
+                            return SecurityUtils.escapeHtml(data);
                         }
                         return data || '';
                     }

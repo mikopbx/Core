@@ -387,7 +387,7 @@ window.SecurityUtils = {
 
         const source = String(text);
         const escape = part => this._escapeHtmlContent(part)
-            .replace(/&amp;(lt|gt|amp|quot|nbsp|#39)(;|\b)/g, '&$1;');
+            .replace(/&amp;(lt|gt|amp|quot|nbsp|#0?39|#x27)(;|\b)/g, '&$1;');
         let result = '';
         let position = 0;
         source.replace(allowedTags, (tag, ...args) => {

@@ -1227,7 +1227,7 @@ const networks = {
 
                 <!-- Common Settings Section (outside columns) -->
                 ${isDocker ? `
-                <input type="hidden" name="name_${id}" value="${iface.name || ''}" />
+                <input type="hidden" name="name_${id}" value="${SecurityUtils.escapeHtml(iface.name)}" />
                 <input type="hidden" name="internet_interface" value="${id}" />
                 <input type="hidden" name="dhcp_${id}" value="on" />
                 <input type="hidden" name="ipaddr_${id}" value="${iface.ipaddr || ''}" />
@@ -1236,7 +1236,7 @@ const networks = {
                 <div class="field">
                     <label>${globalTranslate.nw_InterfaceName}</label>
                     <div class="field max-width-400">
-                        <input type="text" name="name_${id}" value="${iface.name || ''}" />
+                        <input type="text" name="name_${id}" value="${SecurityUtils.escapeHtml(iface.name)}" />
                     </div>
                 </div>
 

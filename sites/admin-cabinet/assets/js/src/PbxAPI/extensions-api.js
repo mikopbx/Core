@@ -415,7 +415,7 @@ Object.assign(ExtensionsAPI, {
                         if (globalTranslate[response.data['represent']] !== undefined) {
                             message = globalTranslate[response.data['represent']];
                         } else {
-                            message += response.data['represent'];
+                            message += SecurityUtils.sanitizeObjectRepresentations(response.data['represent']);
                         }
                         $(`#${cssClassName}-error`).removeClass('hidden').html(message);
                     }

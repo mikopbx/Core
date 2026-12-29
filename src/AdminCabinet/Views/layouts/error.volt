@@ -58,7 +58,7 @@
             {% endif %}
         </div>
 
-        <div id="pbx-version">{{ PBXName }}</div>
+        <div id="pbx-version">{{ PBXName|e }}</div>
     </div>
 </div>
 </body>

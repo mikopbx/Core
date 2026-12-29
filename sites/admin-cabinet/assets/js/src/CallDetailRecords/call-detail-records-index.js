@@ -259,10 +259,10 @@ const callDetailRecords = {
         const canDelete = typeof ACLHelper !== 'undefined' && ACLHelper.isAllowed('save');
         const columns = [
             { data: null, orderable: false },  // 0: expand icon column
-            { data: 0 },                       // 1: date (array index 0)
-            { data: 1 },                       // 2: src_num (array index 1)
-            { data: 2 },                       // 3: dst_num (array index 2)
-            { data: 3 },                       // 4: duration (array index 3)
+            { data: 0, render: $.fn.dataTable.render.text() },  // 1: date (array index 0)
+            { data: 1, render: $.fn.dataTable.render.text() },  // 2: src_num (array index 1)
+            { data: 2, render: $.fn.dataTable.render.text() },  // 3: dst_num (array index 2)
+            { data: 3, render: $.fn.dataTable.render.text() },  // 4: duration (array index 3)
         ];
         if (canDelete) {
             columns.push({ data: null, orderable: false });  // 5: actions column (logs icon + delete)

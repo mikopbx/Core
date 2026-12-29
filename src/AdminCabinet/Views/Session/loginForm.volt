@@ -1,8 +1,8 @@
 <h1 class="ui left aligned header">
     <img class="ui image" src="{{ urlToLogo }}" id="login-logo"/>
     <div class="content">
-        {{ NameFromSettings }}
-        <div class="sub header"> {{ DescriptionFromSettings }}</div>
+        {{ NameFromSettings|e }}
+        <div class="sub header"> {{ DescriptionFromSettings|e }}</div>
     </div>
 </h1>
 {{ form(['action' : '','method': 'post', 'class': 'ui large form segment', 'id' :'login-form']) }}

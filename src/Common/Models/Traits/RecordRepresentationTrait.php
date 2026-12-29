@@ -349,7 +349,7 @@ trait RecordRepresentationTrait
             $result = $this->t(
                 'rep' . $category,
                 [
-                    'represent' => "<a href='$link'>$name</a>",
+                    'represent' => "<a href='$link'>" . $this->escapeRepresent($name) . '</a>',
                 ]
             );
         } else {
@@ -357,6 +357,31 @@ trait RecordRepresentationTrait
         }
 
         return $result;
+    }
+
+    /**
+     * Escapes a representation for HTML messages, only icon tags are kept.
+     *
+     * @param string $represent
+     *
+     * @return string
+     */
+    private function escapeRepresent(string $represent): string
+    {
+        $parts = preg_split(
+            '/(<i\s+class=(?:"[\w\s-]+"|\'[\w\s-]+\')\s*>|<\/i>)/i',
+            $represent,
+            -1,
+            PREG_SPLIT_DELIM_CAPTURE
+        );
+        foreach ($parts as $index => $part) {
+            // Odd elements are the captured icon tags
+            if ($index % 2 === 0) {
+                $parts[$index] = htmlspecialchars($part, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+            }
+        }
+
+        return implode('', $parts);
     }
 
     /**

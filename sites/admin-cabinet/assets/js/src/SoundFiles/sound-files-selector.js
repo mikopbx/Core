@@ -255,8 +255,7 @@ const SoundFilesSelector = {
                     
                 formattedResponse.results.push({
                     name: safeName,
-                    value: item.value,
-                    text: safeName
+                    value: item.value
                 });
             });
         }

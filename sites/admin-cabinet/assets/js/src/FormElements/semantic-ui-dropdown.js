@@ -64,7 +64,7 @@ const SemanticUIDropdownComponent = {
                             success: true,
                             results: response.data.map(item => ({
                                 value: item.value,
-                                text: SecurityUtils.sanitizeObjectRepresentations(item.represent || item.name || item.text)
+                                name: SecurityUtils.sanitizeObjectRepresentations(item.represent || item.name || item.text)
                             }))
                         };
                     }

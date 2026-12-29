@@ -48,7 +48,7 @@
                 <!--/MAIN CONTENT-->
 
                 {{ partial("PbxExtensionModules/hookVoltBlock",['arrayOfPartials':hookVoltBlock('Footer')]) }}
-                <div id="pbx-version">{{ PBXName }} ver: {{ PBXVersion }}</div>
+                <div id="pbx-version">{{ PBXName|e }} ver: {{ PBXVersion }}</div>
             </div>
 
             <!--CONNECTION DIMMER-->

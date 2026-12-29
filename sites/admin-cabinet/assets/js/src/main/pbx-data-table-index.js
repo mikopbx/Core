@@ -231,6 +231,10 @@ class PbxDataTableIndex {
                 orderable: false,
                 defaultContent: '',
                 render: function(data, type, row) {
+                    // The hidden cell is filled through innerHTML too, the text is needed for search only
+                    if (type === 'display') {
+                        return '';
+                    }
                     // If search_index is not provided by backend, generate it from row data
                     if (data) {
                         return data;
