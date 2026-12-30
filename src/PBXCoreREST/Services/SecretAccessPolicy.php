@@ -27,6 +27,7 @@ use MikoPBX\PBXCoreREST\Lib\AsteriskRestUsersManagementProcessor;
 use MikoPBX\PBXCoreREST\Lib\EmployeesManagementProcessor;
 use MikoPBX\PBXCoreREST\Lib\ProvidersManagementProcessor;
 use MikoPBX\PBXCoreREST\Lib\SIPStackProcessor;
+use MikoPBX\PBXCoreREST\Lib\SysLogsManagementProcessor;
 
 /**
  * Who may read stored credentials through the REST API with a restricted API key
@@ -42,6 +43,9 @@ use MikoPBX\PBXCoreREST\Lib\SIPStackProcessor;
  * - WorkerApiCommands removes the fields in SECRET_FIELDS from every response
  *   of a restricted key (the controller puts the key's grants into the envelope).
  *
+ * The syslog read actions enforce mayReadLogFile() themselves: `read` on /syslog opens
+ * ordinary logs, but not traffic captures and SQL debug logs.
+ *
  * JWT sessions (web UI), localhost requests without a token and full_permissions keys
  * are not restricted. Module REST controllers are not listed here and are not filtered.
  */
@@ -52,6 +56,14 @@ final class SecretAccessPolicy
     public const string ASTERISK_REST_USERS = '/api/v3/asterisk-rest-users';
     public const string SIP_PROVIDERS = '/api/v3/sip-providers';
     public const string IAX_PROVIDERS = '/api/v3/iax-providers';
+    public const string SYSLOG = '/api/v3/syslog';
+
+    /**
+     * Log files that need `write` on /syslog, matched on the path relative to the logs root:
+     * traffic captures (StartLogAction writes into tcpDump/) and SQL debug logs
+     * (`debug-*-queries.log` of the core, `<module>/db/queries.log`), with rotated copies.
+     */
+    private const string SENSITIVE_LOG_REGEX = '#^tcpDump(?:/|$)|\.pcap[^/]*$|queries\.log[^/]*$#iD';
 
     /**
      * sessionContext key holding the owner resources a restricted key may write.
@@ -86,6 +98,8 @@ final class SecretAccessPolicy
         AsteriskRestUsersManagementProcessor::class => ['password' => self::ASTERISK_REST_USERS],
         ProvidersManagementProcessor::class => ['secret' => self::PROVIDER_BY_TYPE],
         SIPStackProcessor::class => ['secret' => self::EMPLOYEES],
+        // No fields to remove: listed so that the worker gets the grants for mayReadLogFile()
+        SysLogsManagementProcessor::class => [],
     ];
 
     /**
@@ -124,6 +138,20 @@ final class SecretAccessPolicy
     public static function filtersProcessor(string $processor): bool
     {
         return isset(self::SECRET_FIELDS[ltrim($processor, '\\')]);
+    }
+
+    /**
+     * Whether the caller may read the content of a log file.
+     *
+     * @param array<string, mixed> $sessionContext Session context of the queue envelope
+     * @param string $relativePath Resolved (realpath) file path relative to the logs root
+     */
+    public static function mayReadLogFile(array $sessionContext, string $relativePath): bool
+    {
+        $granted = $sessionContext[self::CONTEXT_KEY] ?? null;
+        return !is_array($granted)
+            || in_array(self::SYSLOG, $granted, true)
+            || preg_match(self::SENSITIVE_LOG_REGEX, $relativePath) === 0;
     }
 
     /**
@@ -239,6 +267,7 @@ final class SecretAccessPolicy
             self::ASTERISK_REST_USERS,
             self::SIP_PROVIDERS,
             self::IAX_PROVIDERS,
+            self::SYSLOG,
         ];
     }
 }

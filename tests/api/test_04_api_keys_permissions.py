@@ -742,6 +742,20 @@ class TestApiKeySecretAccess:
             f'syslog:eraseFile must be denied to a read key, got {response.status_code}'
         )
 
+    def test_07_syslog_read_key_is_denied_sql_debug_log(self, make_client):
+        # Storage creates this file at boot; it stays empty while SQL debugging is off
+        payload = {'filename': 'debug-mikopbx-queries.log', 'lines': 1}
+
+        for action, expected in (('read', 403), ('write', 200)):
+            client = make_client({'/api/v3/syslog': action})
+            for method in ('getLogFromFile', 'getLogTimeRange'):
+                response = client.session.post(
+                    f'{client.base_url}/syslog:{method}', json=payload, headers=client._get_headers()
+                )
+                assert response.status_code == expected, (
+                    f'syslog:{method} with a {action} key: expected {expected}, got {response.status_code}'
+                )
+
 
 class TestJwtVsApiKeyPermissions:
     """Compare JWT admin token (unrestricted) vs API key permissions (restricted)"""

@@ -8,6 +8,7 @@ use MikoPBX\PBXCoreREST\Lib\AsteriskManagersManagementProcessor;
 use MikoPBX\PBXCoreREST\Lib\AsteriskRestUsersManagementProcessor;
 use MikoPBX\PBXCoreREST\Lib\EmployeesManagementProcessor;
 use MikoPBX\PBXCoreREST\Lib\ProvidersManagementProcessor;
+use MikoPBX\PBXCoreREST\Lib\SysLogsManagementProcessor;
 use MikoPBX\PBXCoreREST\Lib\SIPStackProcessor;
 use MikoPBX\PBXCoreREST\Services\ApiKeyPermissionChecker;
 use MikoPBX\PBXCoreREST\Services\SecretAccessPolicy;
@@ -106,6 +107,34 @@ class SecretAccessPolicyTest extends TestCase
             [SecretAccessPolicy::ASTERISK_MANAGERS, SecretAccessPolicy::SIP_PROVIDERS],
             $owners
         );
+    }
+
+    public function testReadOnSyslogOpensOnlyOrdinaryLogs(): void
+    {
+        $this->assertTrue(SecretAccessPolicy::filtersProcessor(SysLogsManagementProcessor::class));
+        $context = fn(string $action): array => [
+            SecretAccessPolicy::CONTEXT_KEY => SecretAccessPolicy::grantedOwners(
+                $this->keyData(['/api/v3/syslog' => $action])
+            ),
+        ];
+
+        foreach (['system/messages', 'php/php-error.log', 'nginx/tcpDump.log'] as $file) {
+            $this->assertTrue(SecretAccessPolicy::mayReadLogFile($context('read'), $file), $file);
+        }
+        $sensitive = [
+            'tcpDump/eth0.pcap',
+            'tcpDump/eth0_out.log',
+            'debug-mikopbx-queries.log',
+            'debug-cdr-queries.log',
+            'debug-recording-storage-queries.log',
+            'ModuleExample/db/queries.log',
+            'ModuleExample/db/queries.log.2.gz',
+        ];
+        foreach ($sensitive as $file) {
+            $this->assertFalse(SecretAccessPolicy::mayReadLogFile($context('read'), $file), $file);
+            $this->assertTrue(SecretAccessPolicy::mayReadLogFile($context('write'), $file), $file);
+            $this->assertTrue(SecretAccessPolicy::mayReadLogFile([], $file), "no API key: $file");
+        }
     }
 
     public function testIsRestrictedKey(): void
