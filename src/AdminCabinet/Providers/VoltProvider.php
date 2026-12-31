@@ -27,6 +27,7 @@ use MikoPBX\Modules\Config\WebUIConfigInterface;
 use Phalcon\Di\DiInterface;
 use Phalcon\Di\ServiceProviderInterface;
 use Phalcon\Mvc\View\Engine\Volt as VoltEngine;
+use Phalcon\Mvc\View\Engine\Volt\Compiler;
 use Phalcon\Tag;
 
 /**
@@ -51,7 +52,18 @@ class VoltProvider implements ServiceProviderInterface
             self::SERVICE_NAME,
             function () use ($view, $di, $appConfig) {
                 $voltCacheDir = $appConfig->voltCacheDir . '/';
-                $volt = new VoltEngine($view, $di);
+                // The engine has no setter for its compiler
+                $volt = new class ($view, $di) extends VoltEngine {
+                    public function getCompiler(): Compiler
+                    {
+                        if ($this->compiler === null) {
+                            $this->compiler = new VoltCompiler($this->view);
+                            $this->compiler->setDI($this->container);
+                            $this->compiler->setOptions($this->options);
+                        }
+                        return $this->compiler;
+                    }
+                };
                 $volt->setOptions(
                     [
                         'path' => $voltCacheDir,
