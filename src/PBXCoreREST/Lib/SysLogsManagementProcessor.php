@@ -88,6 +88,8 @@ class SysLogsManagementProcessor extends Injectable
         /** @var array<string, mixed> $data */
         $data = is_array($dataValue) ? $dataValue : [];
 
+        $sessionContext = is_array($request['sessionContext'] ?? null) ? $request['sessionContext'] : [];
+
         // Type-safe action matching with enum
         $action = SyslogAction::tryFrom($actionString);
 
@@ -101,8 +103,8 @@ class SysLogsManagementProcessor extends Injectable
         // All actions use DataStructure::getSanitizationRules() for parameter validation (Single Source of Truth)
         $res = match ($action) {
             SyslogAction::GET_LOGS_LIST => GetLogsListAction::main(),
-            SyslogAction::GET_LOG_FROM_FILE => GetLogFromFileAction::main($data),
-            SyslogAction::GET_LOG_TIME_RANGE => GetLogTimeRangeAction::main($data),
+            SyslogAction::GET_LOG_FROM_FILE => GetLogFromFileAction::main($data, $sessionContext),
+            SyslogAction::GET_LOG_TIME_RANGE => GetLogTimeRangeAction::main($data, $sessionContext),
             SyslogAction::START_CAPTURE => StartLogAction::main(),
             SyslogAction::STOP_CAPTURE => PrepareLogAction::main(true),
             SyslogAction::PREPARE_ARCHIVE => PrepareLogAction::main(false),

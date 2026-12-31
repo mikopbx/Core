@@ -25,6 +25,7 @@ use MikoPBX\Core\System\Util;
 use MikoPBX\PBXCoreREST\Lib\PBXApiResult;
 use MikoPBX\PBXCoreREST\Lib\Common\BaseActionHelper;
 use MikoPBX\Common\Providers\TranslationProvider;
+use MikoPBX\PBXCoreREST\Services\SecretAccessPolicy;
 use Phalcon\Di\Injectable;
 
 /**
@@ -46,9 +47,11 @@ class GetLogFromFileAction extends Injectable
      *                    - dateFrom (string): Start date filter (YYYY-MM-DD HH:MM:SS or timestamp).
      *                    - dateTo (string): End date filter (YYYY-MM-DD HH:MM:SS or timestamp).
      *
+     * @param array<string, mixed> $sessionContext REST session context, limits restricted API keys.
+     *
      * @return PBXApiResult An object containing the result of the API call.
      */
-    public static function main(array $data): PBXApiResult
+    public static function main(array $data, array $sessionContext = []): PBXApiResult
     {
         $res = new PBXApiResult();
         $res->processor = __METHOD__;
@@ -92,6 +95,13 @@ class GetLogFromFileAction extends Injectable
             return $res;
         }
         $filename = $realFilename;
+
+        if (!SecretAccessPolicy::mayReadLogFile($sessionContext, substr($filename, strlen($realLogDir) + 1))) {
+            $res->success = false;
+            $res->messages['error'][] = TranslationProvider::translate('rest_response_403_forbidden');
+            $res->httpCode = 403;
+            return $res;
+        }
 
         // Validate the result is a file, not a directory
         // WHY: Prevents commands like "tail /path/to/directory/" which produce empty output

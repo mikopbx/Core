@@ -23,6 +23,7 @@ use MikoPBX\Core\System\Directories;
 use MikoPBX\PBXCoreREST\Lib\PBXApiResult;
 use MikoPBX\PBXCoreREST\Lib\Common\BaseActionHelper;
 use MikoPBX\Common\Providers\TranslationProvider;
+use MikoPBX\PBXCoreREST\Services\SecretAccessPolicy;
 use Phalcon\Di\Injectable;
 use MikoPBX\PBXCoreREST\Lib\Common\ServerTimeMeta;
 
@@ -41,9 +42,11 @@ class GetLogTimeRangeAction extends Injectable
      * @param array<string, mixed> $data An array containing the following parameters:
      *                    - filename (string): The name of the log file.
      *
+     * @param array<string, mixed> $sessionContext REST session context, limits restricted API keys.
+     *
      * @return PBXApiResult An object containing the result of the API call.
      */
-    public static function main(array $data): PBXApiResult
+    public static function main(array $data, array $sessionContext = []): PBXApiResult
     {
         $res = new PBXApiResult();
         $res->processor = __METHOD__;
@@ -79,6 +82,13 @@ class GetLogTimeRangeAction extends Injectable
             return $res;
         }
         $fullPath = $realFullPath;
+
+        if (!SecretAccessPolicy::mayReadLogFile($sessionContext, substr($fullPath, strlen($realLogDir) + 1))) {
+            $res->success = false;
+            $res->messages['error'][] = TranslationProvider::translate('rest_response_403_forbidden');
+            $res->httpCode = 403;
+            return $res;
+        }
 
         // WHY: Check file_exists first, then is_file to prevent directory access
         // file_exists returns true for directories, which causes fopen/fgets errors
