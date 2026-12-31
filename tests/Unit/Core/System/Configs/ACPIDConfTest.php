@@ -46,10 +46,13 @@ final class ACPIDConfTest extends TestCase
         self::assertStringContainsString('/sbin/shutdown', $content);
     }
 
-    public function testAcpidStartIsNotLimitedToAmd64(): void
+    public function testAcpidStartsOnAnyArchitectureOutsideContainers(): void
     {
         $loader = (string)file_get_contents(self::ROOTFS . '/../SystemLoader.php');
 
-        self::assertMatchesRegularExpression('/if \(!\$this->isDocker\) \{\s+\/\/ Wait start the ACPID daemon/', $loader);
+        self::assertMatchesRegularExpression(
+            '/if \(!System::isContainer\(\)\) \{[^{}]*new ACPIDConf\(\)/',
+            $loader
+        );
     }
 }
