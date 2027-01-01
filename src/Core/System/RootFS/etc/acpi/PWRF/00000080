@@ -1,0 +1,5 @@
+#!/bin/sh
+# Power button handler for the BusyBox acpid applet (images without the standalone
+# acpid, e.g. arm64). The applet maps KEY_POWER to "PWRF/00000080" and runs the file
+# with that name from its config directory. The standalone acpid uses events/power.
+exec /sbin/shutdown

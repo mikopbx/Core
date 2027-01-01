@@ -36,50 +36,120 @@ class ACPIDConf extends SystemConfigClass
     public const string PROC_NAME = 'acpid';
 
     /**
+     * Pid file shared by both acpid flavours and by the Monit check.
+     */
+    public const string PID_FILE = '/var/run/' . self::PROC_NAME . '.pid';
+
+    /**
+     * Rules directory of the standalone acpid (acpid2) shipped in the amd64 image.
+     */
+    public const string EVENTS_DIR = '/etc/acpi/events';
+
+    /**
+     * Config directory of the BusyBox applet: it runs the handler named after the event.
+     */
+    public const string BUSYBOX_CONF_DIR = '/etc/acpi';
+
+    /**
+     * Handler the BusyBox applet runs for the power button (its built-in PWRF mapping).
+     */
+    public const string BUSYBOX_POWER_HANDLER = self::BUSYBOX_CONF_DIR . '/PWRF/00000080';
+
+    /**
      * Priority level used to sort configuration objects when generating configs.
      * Lower values mean higher priority.
      */
     public int $priority = 1;
 
     /**
+     * True when the image has no standalone acpid and the BusyBox applet is used (arm64).
+     */
+    private bool $isBusyBoxApplet;
+
+    /**
      * Constructor for the class.
      *
-     * Initializes the parent class and sets up the start command for the process.
-     * - Determines the binary path of the process using `Util::which(self::PROC_NAME)`.
-     * - Constructs the start command with necessary parameters, including the configuration file path and PID file location.
+     * Resolves the acpid binary and builds the start command for the flavour found.
      */
     public function __construct()
     {
         parent::__construct();
 
         $binPath = Util::which(self::PROC_NAME);
-        $this->startCommand = "$binPath -c '/etc/acpi/events' -n --pidfile /var/run/".self::PROC_NAME.'.pid';
+        $this->isBusyBoxApplet = self::isBusyBoxApplet($binPath);
+        $this->startCommand = self::buildStartCommand($binPath);
     }
 
     /**
-     * Starts the Redis server.
+     * Tells whether the resolved acpid is the BusyBox applet.
+     *
+     * @param string $binPath Result of Util::which('acpid').
+     * @return bool
+     */
+    public static function isBusyBoxApplet(string $binPath): bool
+    {
+        return str_contains($binPath, 'busybox');
+    }
+
+    /**
+     * Builds the start command for the resolved acpid.
+     *
+     * The standalone daemon takes "-n --pidfile" and a rules directory; the BusyBox
+     * applet knows neither option and exits with "invalid option", so it gets its own
+     * keys and the directory that holds the event handlers.
+     *
+     * @param string $binPath Result of Util::which('acpid').
+     * @return string
+     */
+    public static function buildStartCommand(string $binPath): string
+    {
+        if (self::isBusyBoxApplet($binPath)) {
+            return "$binPath -c '" . self::BUSYBOX_CONF_DIR . "' -p " . self::PID_FILE;
+        }
+        return "$binPath -c '" . self::EVENTS_DIR . "' -n --pidfile " . self::PID_FILE;
+    }
+
+    /**
+     * Starts the ACPI daemon.
      *
      * @return bool
      */
     public function start(): bool
     {
-        if(System::isBooting()){
+        if (System::isBooting()) {
             $result = true;
+            $this->prepareBusyBoxHandler();
             Processes::mwExecBg($this->startCommand);
-        }else{
+        } else {
             $result = $this->reStart();
         }
         return $result;
     }
 
     /**
-     * Restarts Beanstalk server
+     * The BusyBox applet executes the handler file directly, so it must be executable.
+     *
+     * @return void
+     */
+    private function prepareBusyBoxHandler(): void
+    {
+        if (!$this->isBusyBoxApplet) {
+            return;
+        }
+        if (file_exists(self::BUSYBOX_POWER_HANDLER) && !is_executable(self::BUSYBOX_POWER_HANDLER)) {
+            chmod(self::BUSYBOX_POWER_HANDLER, 0755);
+        }
+    }
+
+    /**
+     * Restarts the ACPI daemon through Monit.
      */
     public function reStart(): bool
     {
         if(System::isContainer()){
             return true;
         }
+        $this->prepareBusyBoxHandler();
         $this->generateMonitConf();
         return $this->monitRestart();
     }
@@ -96,8 +166,8 @@ class ACPIDConf extends SystemConfigClass
         $busyboxPath = Util::which('busybox');
         $confPath = $this->getMainMonitConfFile();
 
-        $stopCommand = "/bin/sh -c '$busyboxPath kill -TERM `$busyboxPath cat /var/run/".self::PROC_NAME.".pid`'";
-        $conf = 'check process '.self::PROC_NAME.' with pidfile /var/run/'.self::PROC_NAME.'.pid'.PHP_EOL.
+        $stopCommand = "/bin/sh -c '$busyboxPath kill -TERM `$busyboxPath cat " . self::PID_FILE . "`'";
+        $conf = 'check process ' . self::PROC_NAME . ' with pidfile ' . self::PID_FILE . PHP_EOL .
                 '    start program = "'.$this->startCommand.'"'.PHP_EOL.
                 '        as uid root and gid root'.PHP_EOL.
                 '    stop program = "'.$stopCommand.'"'.PHP_EOL.

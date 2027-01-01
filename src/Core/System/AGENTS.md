@@ -34,7 +34,7 @@ and DHCP clients, process/storage helpers, and the rootfs overlay in `RootFS/`.
 - `Processes::mwExec()` only echoes the command when `core.debugMode` is on; nothing
   runs. Do not read "success" from a debug-mode run.
 - `SystemLoader::startSystem()` order is load-bearing (settings restore -> loopback ->
-  redis -> acpid (bare-metal amd64 only) -> beanstalkd -> ... -> storage -> syslog).
+  redis -> acpid (not in containers) -> beanstalkd -> ... -> storage -> syslog).
   Insert new stages after their dependencies, wrapped in `echoStartMsg`/`echoResultMsg`.
 - `RootFS/` is the rootfs overlay shipped in the image. Match the shebang of the script
   you edit: most are `#!/bin/sh` (BusyBox), a few (`pbx_boot_init`) are bash.

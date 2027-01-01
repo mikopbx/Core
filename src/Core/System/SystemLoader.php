@@ -261,8 +261,7 @@ class SystemLoader extends Injectable
         $redisStatus = $redisConf->start();
         $this->echoResultMsg($redisStatus ? SystemMessages::RESULT_DONE : SystemMessages::RESULT_FAILED);
 
-        if (!$this->isDocker && System::isAMD64()) {
-            // Wait start the ACPID daemon
+        if (!System::isContainer()) {
             $this->echoStartMsg(' - Waiting for acpid daemon...');
             $ACPIDConf = new ACPIDConf();
             $ACPIDConf->start();
