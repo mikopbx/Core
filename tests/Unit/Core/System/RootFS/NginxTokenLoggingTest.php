@@ -20,14 +20,37 @@ class NginxTokenLoggingTest extends TestCase
     public function testRequestLine(string $request, string $expected): void
     {
         $config = (string)file_get_contents(self::NGINX_CONF);
-        $this->assertStringContainsString('"$request_without_token"', $config);
+        $this->assertStringContainsString('"$request_logged"', $config);
         $this->assertStringNotContainsString('"$request"', $config);
-        $this->assertSame(1, preg_match('/^\s*"~(\^.+\$)" "/m', $config, $match));
 
-        $logged = preg_match('~' . $match[1] . '~', $request, $parts)
-            ? $parts['request_head'] . '***' . $parts['request_tail']
-            : $request;
+        $logged = $this->applyMap($config, '$request', '$request_without_token', $request);
+        $logged = $this->applyMap($config, '$request_without_token', '$request_logged', $logged);
         $this->assertSame($expected, $logged);
+    }
+
+    /**
+     * Applies an nginx map block: the first matching regex wins, otherwise the source is kept.
+     */
+    private function applyMap(string $config, string $source, string $target, string $value): string
+    {
+        $header = preg_quote("map $source $target {", '/');
+        $this->assertSame(1, preg_match('/' . $header . '(.*?)\n    }/s', $config, $block));
+        $this->assertGreaterThan(0, preg_match_all('/^\s*"~(\*?)(.+?)" (.+);$/m', $block[1], $rules, PREG_SET_ORDER));
+
+        foreach ($rules as [, $caseless, $pattern, $result]) {
+            if (!preg_match('~' . $pattern . '~' . ($caseless === '*' ? 'i' : ''), $value, $parts)) {
+                continue;
+            }
+            if ($result === $source) {
+                return $value;
+            }
+            return (string)preg_replace_callback(
+                '/\$\{(\w+)}/',
+                static fn(array $name): string => $parts[$name[1]],
+                trim($result, '"')
+            );
+        }
+        return $value;
     }
 
     /**
@@ -48,9 +71,25 @@ class NginxTokenLoggingTest extends TestCase
                 'GET /x?token=../../etc/passwd HTTP/1.1',
                 'GET /x?token=../../etc/passwd HTTP/1.1',
             ],
+            'encoded traversal in the token' => [
+                'GET /x?token=%2e%2E/etc/passwd HTTP/1.1',
+                'GET /x?token=%2e%2E/etc/passwd HTTP/1.1',
+            ],
             'traversal after the token' => [
-                'GET /x?token=a/../../etc/passwd HTTP/1.1',
-                'GET /x?token=***/../../etc/passwd HTTP/1.1',
+                'GET /x?token=a&f=../../etc/passwd HTTP/1.1',
+                'GET /x?token=***&f=../../etc/passwd HTTP/1.1',
+            ],
+            'capitalized name' => [
+                'GET /x?Token=eyJh.eyJz.Si HTTP/1.1',
+                'GET /x?Token=*** HTTP/1.1',
+            ],
+            'base64 padding and escapes' => [
+                'GET /x?token=ab+c/d%3D== HTTP/1.1',
+                'GET /x?token=*** HTTP/1.1',
+            ],
+            'download link' => [
+                'GET /pbxcore/files/cache/AbC123/employees.csv HTTP/1.1',
+                'GET /pbxcore/files/cache/***/employees.csv HTTP/1.1',
             ],
             'no token' => ['GET /.env HTTP/1.1', 'GET /.env HTTP/1.1'],
         ];

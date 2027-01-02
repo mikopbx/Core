@@ -841,7 +841,11 @@ class Fail2BanConf extends SystemConfigClass
             '              lua tcp socket connect timed out' . "\n" .
             '              upstream timed out' . "\n" .
             '              NCHAN_SUB_ACCESS_DENIED' . "\n" .
-            '              \[lua\] unified-security\.lua:' . "\n";
+            '              \[lua\] unified-security\.lua:' . "\n" .
+            // The cabinet repeats the ticket request while the backend is down. Anchored to the
+            // line start: [^"]* stops a quoted client value from imitating this request.
+            '              ^\s*\[error\] \d+#\d+: \*\d+ [^"]*, client: \S+, server: [^,]*, ' .
+            'request: "POST /pbxcore/api/nchan/ticket HTTP/' . "\n";
 
         // Write the configuration to the nginx errors filter file
         file_put_contents("$filterPath/mikopbx-nginx-errors.conf", $conf);

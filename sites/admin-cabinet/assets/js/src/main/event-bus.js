@@ -106,16 +106,10 @@ const EventBus = {
             EventBus.forbidden403Count = 0;
         };
     
-        // Handle errors
+        // Handle errors. onclose always follows and reports the lost connection,
+        // so one failed attempt produces exactly one 'connection-status' event.
         EventBus.socket.onerror = (error) => {
             console.error('WebSocket Error:', error);
-
-            // Don't publish connection status if we're already redirecting to login
-            if (typeof PbxApiClient !== 'undefined' && PbxApiClient.isRedirectingToLogin) {
-                return;
-            }
-
-            EventBus.publish('connection-status', false);
         };
 
         // Handle connection break

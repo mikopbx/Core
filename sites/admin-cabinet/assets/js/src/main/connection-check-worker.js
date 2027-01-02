@@ -62,7 +62,7 @@ const connectionCheckWorker = {
             connectionCheckWorker.$connectionDimmer.dimmer('hide');
 
             // Reload the page if the error count exceeds a certain threshold
-            if (connectionCheckWorker.errorCounts > 5) {
+            if (connectionCheckWorker.errorCounts > 2) {
                 let pingTimeout;
                 let pingCompleted = false;
 
@@ -91,7 +91,7 @@ const connectionCheckWorker = {
             // Reset the error count
             connectionCheckWorker.errorCounts = 0;
 
-        } else if (connectionCheckWorker.errorCounts > 3) {
+        } else if (connectionCheckWorker.errorCounts > 1) {
             // If the connection is unsuccessful and error count exceeds a threshold, show the connection dimmer
             connectionCheckWorker.$connectionDimmer.dimmer('show');
 
